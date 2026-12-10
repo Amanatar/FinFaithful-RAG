@@ -75,4 +75,12 @@ The retrieved excerpts confirm that Apple's fiscal year 2026 ended on September 
 - **Engineering Trade-off / Remediation**: Table-aware chunking with header replication ensures all sub-chunks retain context schema.
 
 ---
+
+## 4. Engineering Remediation & Deterministic Verification Audit
+
+1. **Deterministic Numeric Leakage Detection (`src/numeric_verifier.py`):** Added post-generation audit comparing generated numerical values against retrieved context magnitudes (`verify_numeric_grounding`), million/billion unit conversions, and deterministic YoY/ratio helpers (`compute_verified_yoy`, `compute_verified_ratio`). Offline audit over the `480` recorded benchmark runs catches **`66 / 120`** ungrounded numeric answers on `direct_llm` while validating **`120 / 120`** `hybrid_rerank` outputs with zero false alarms.
+2. **Modular 120-Question Benchmark Sync (`src/benchmarks/`):** Refactored `BENCHMARK_120_DATA` and schema validation into `src/benchmarks/` with lazy model loading and synced `JPM_2025_*` gold chunk annotations cleanly against `data/eval/sec_10k_benchmark_120.jsonl` (`120 / 120` verified).
+3. **Generator Context Budget Upgrade (`src/generator.py`):** Expanded per-chunk query-aware table preservation budget from `850` to `1,200` chars and attached live `numeric_audit` telemetry to every `generate()` response.
+
+---
 Generated automatically by `src/experiment_runner.py`.

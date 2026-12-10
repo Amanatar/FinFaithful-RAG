@@ -3,7 +3,7 @@
 <div align="center">
 
 [![CI Verified](https://github.com/Amanatar/FinFaithful-RAG/actions/workflows/ci-verify.yml/badge.svg)](https://github.com/Amanatar/FinFaithful-RAG/actions)
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io)
+[![Hugging Face Spaces](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Spaces-blue)](https://huggingface.co/spaces/Amanatar/FinFaithful-RAG)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
@@ -102,6 +102,10 @@ To avoid per-model Token-Per-Day (TPD) rate-limit exhaustion and eliminate LLM s
 - **Locked Generator**: `qwen/qwen3.8-27b` conditioned with a strict system prompt requiring inline bracket citations `[Ticker | FY {year} | {section} | Chunk {id}]`.
 - **Locked Independent Judge**: `openai/gpt-oss-20b` running a deterministic JSON rubric (`max_tokens=250`, `temperature=0.0`) with automatic `<think>...</think>` block stripping.
 
+### 4. Post-Generation Numeric Grounding Guard (`src/numeric_verifier.py`) & Modular Benchmarks (`src/benchmarks/`)
+- **Numeric Leakage Auditor (`verify_numeric_grounding`):** Cross-checks every dollar/percentage figure in generated responses against retrieved 10-K chunks (plus million↔billion scale equivalents and single-chunk pairwise YoY deltas/ratios). Audited across all `480` logged evaluations: catches **`66 / 120`** ungrounded `direct_llm` hallucinations and flags synthetic parametric leaks (`SEC_BENCH_002` regression), while verifying **`120 / 120`** `hybrid_rerank` runs cleanly.
+- **Zero-ML-Import Modular Suite (`src/benchmarks/`):** Splits the 120-question benchmark dataset and validator cleanly out of `src/benchmark_builder.py` with lazy embedding initialization (`python src/benchmark_builder.py --validate-only` passes **`120 / 120`**).
+
 ---
 
 ## 💻 Streamlit 3-Tab Workbench
@@ -160,10 +164,15 @@ python -c "import sys; sys.path.insert(0, 'src'); from llm_client import assert_
 python src/experiment_runner.py --dataset data/eval/sec_10k_benchmark_120.jsonl --all-modes
 ```
 
-### 4. Run CI Test Suite
+### 4. Run CI Test Suite & Docker Workbench
 
 ```bash
-pytest tests/test_vm_execution.py
+python -m pytest -v
+python src/benchmark_builder.py --validate-only
+
+# Optional containerized Streamlit workbench (Port 7860)
+docker build -t finfaithful-rag .
+docker run -p 7860:7860 --env-file .env finfaithful-rag
 ```
 
 ---

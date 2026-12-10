@@ -1,0 +1,13 @@
+.git/
+.github/
+.venv/
+venv/
+.pytest_cache/
+__pycache__/
+*.pyc
+.env
+sec_edgar_filings/
+outputs/
+mlruns/
+data/raw*
+data/processed*

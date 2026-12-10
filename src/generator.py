@@ -27,6 +27,10 @@ if sys.platform == "win32":
         pass
 
 from llm_client import resolve_generator_llm, strip_think_blocks
+try:
+    from numeric_verifier import verify_numeric_grounding
+except ImportError:  # pragma: no cover
+    from .numeric_verifier import verify_numeric_grounding
 
 SYSTEM_PROMPT = """You are a Staff Financial NLP & Retrieval Systems Auditor AI analyzing SEC Form 10-K annual reports.
 Your answers must strictly adhere to four mandatory financial auditing rules:
@@ -285,15 +289,16 @@ def generate(
                 "phantom_citations": [],
                 "total_citations_found": 0,
             },
+            "numeric_audit": verify_numeric_grounding(answer, []),
             "generation_latency_ms": gen_latency_ms,
         }
 
-    # Format query-aware context blocks (top 5 chunks max, trimmed to <= 850 characters each)
+    # Format query-aware context blocks (top 5 chunks max, trimmed to <= 1200 characters each)
     context_blocks = []
     for c in retrieved_chunks[:5]:
         c_header = f"[{c['ticker']} | FY {c['fiscal_year']} | {c['item_section']} | Chunk {c['chunk_id']}]"
         raw_text = c.get("text", "")
-        c_text = query_aware_trim_chunk(raw_text, query, max_chars=850)
+        c_text = query_aware_trim_chunk(raw_text, query, max_chars=1200)
         context_blocks.append(f"--- EXCERPT {c_header} ---\n{c_text}")
 
     context_str = "\n\n".join(context_blocks) if context_blocks else "NO CONTEXT RETRIEVED (DIRECT LLM MODE)."
@@ -330,6 +335,7 @@ Provide a concise, factual answer adhering strictly to the citation and abstenti
     gen_latency_ms = (time.perf_counter() - t0) * 1000.0
 
     citation_audit = verify_citations(answer, retrieved_chunks[:5])
+    numeric_audit = verify_numeric_grounding(answer, retrieved_chunks[:5])
 
     return {
         "query": query,
@@ -337,5 +343,6 @@ Provide a concise, factual answer adhering strictly to the citation and abstenti
         "engine": f"{provider_name}:{model_id}",
         "answer": answer,
         "citation_audit": citation_audit,
+        "numeric_audit": numeric_audit,
         "generation_latency_ms": gen_latency_ms,
     }

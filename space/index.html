@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinFaithful-RAG — 480-Run SEC EDGAR 10-K Benchmark Explorer</title>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #08090c; --card: #10131a; --border: rgba(255,255,255,0.09);
+      --text: #f1f0eb; --muted: #8b92a1; --accent: #10b981; --gold: #d4af37; --danger: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; padding: 24px 20px 64px; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 24px; }
+    .kicker { font-family: ui-monospace, monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+    h1 { font-size: clamp(24px, 3vw, 34px); font-weight: 700; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 14px; max-width: 68ch; margin-top: 6px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 6px; font-size: 12px; font-family: ui-monospace, monospace; text-decoration: none; border: 1px solid var(--border); color: var(--text); background: var(--card); }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .kpi .lbl { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .kpi .val { font-size: 24px; font-weight: 700; margin: 4px 0 2px; color: var(--accent); }
+    .kpi .val.gold { color: var(--gold); }
+    .kpi .note { font-size: 12px; color: var(--muted); }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; }
+    .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .panel h2 { font-size: 17px; font-weight: 600; }
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-family: ui-monospace, monospace; background: transparent; color: var(--muted); border: 1px solid var(--border); cursor: pointer; }
+    .pill.active { background: rgba(16,185,129,0.14); color: var(--accent); border-color: var(--accent); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .mono { font-family: ui-monospace, monospace; }
+    .ok { color: var(--accent); }
+    .bad { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="kicker">FINFAITHFUL-RAG · 480-RUN SEC EDGAR 10-K BENCHMARK EXPLORER</div>
+        <h1>Hybrid RRF + Cross-Encoder &amp; Numeric Grounding Audit</h1>
+        <p class="sub">
+          Audited evaluation across 120 ground-truth Form 10-K questions (AAPL, MSFT, NVDA, JPM, GOOGL) &times; 4 retrieval architectures with decoupled generation, deterministic numeric verification, and an independent LLM Judge.
+        </p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="https://github.com/Amanatar/FinFaithful-RAG" target="_blank" rel="noopener">GitHub Repo &nearr;</a>
+        <a class="btn" href="https://amanatar.github.io" target="_blank" rel="noopener">Portfolio &nearr;</a>
+      </div>
+    </header>
+
+    <section class="kpis">
+      <div class="kpi"><div class="lbl">Hybrid HitRate@5</div><div class="val">72.22%</div><div class="note">vs 44.44% FAISS / 54.44% BM25</div></div>
+      <div class="kpi"><div class="lbl">Comparative Recall Lift</div><div class="val gold">2.00x</div><div class="note">66.67% vs 33.33% BM25 (30 Qs)</div></div>
+      <div class="kpi"><div class="lbl">Faithfulness Score</div><div class="val">4.12 / 5.0</div><div class="note">vs 2.66 ungrounded Direct LLM</div></div>
+      <div class="kpi"><div class="lbl">Inline Citation Validity</div><div class="val gold">89.2%</div><div class="note">vs 0.0% Direct LLM (0% fact cov.)</div></div>
+      <div class="kpi"><div class="lbl">Adversarial Trap Defense</div><div class="val">100.0%</div><div class="note">30 / 30 unanswerable traps abstained</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>1. Overall 4-Pipeline Leaderboard (480 Live Evaluations)</h2>
+          <p class="sub" style="margin-top:2px;">Side-by-side comparison loaded live from <code>results/summary_metrics.json</code>.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div id="chart-modes" style="height:300px;"></div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Pipeline Mode</th><th>Faithfulness</th><th>HitRate@5</th><th>Citation Valid</th><th>Trap Abstain</th><th>P50 Ret.</th></tr>
+            </thead>
+            <tbody id="modes-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>2. Category-Level Diagnostic Matrix (30 Qs per Category)</h2>
+          <p class="sub" style="margin-top:2px;">Inspect retrieval and groundedness by financial query complexity.</p>
+        </div>
+        <div class="pill-row" id="cat-pills">
+          <button class="pill active" data-cat="table_numeric">Table Numeric</button>
+          <button class="pill" data-cat="yoy_footnote_reasoning">YoY Footnote</button>
+          <button class="pill" data-cat="cross_company_comparative">Cross-Company</button>
+          <button class="pill" data-cat="adversarial_unanswerable">Adversarial Traps</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Mode</th><th>Faithfulness</th><th>Relevance</th><th>HitRate@5</th><th>MRR@10</th><th>Fact Coverage %</th><th>Citation Validity %</th><th>P50 Latency</th></tr>
+          </thead>
+          <tbody id="cat-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let CAT_ROWS = [];
+    const LABELS = {
+      direct_llm: "Direct LLM (Ungrounded)",
+      dense_faiss: "Dense FAISS (all-MiniLM)",
+      sparse_bm25: "Sparse BM25 (Lexical)",
+      hybrid_rerank: "Hybrid RRF + Cross-Encoder"
+    };
+
+    function parseCsv(txt) {
+      const lines = txt.trim().split(/\r?\n/);
+      const hdr = lines[0].split(",");
+      return lines.slice(1).map((l) => {
+        const vals = l.split(",");
+        const obj = {};
+        hdr.forEach((h, i) => obj[h] = vals[i]);
+        return obj;
+      });
+    }
+
+    function renderCategory(cat) {
+      const rows = CAT_ROWS.filter((r) => r.category === cat);
+      document.getElementById("cat-tbody").innerHTML = rows.map((r) => `
+        <tr>
+          <td>${LABELS[r.mode] || r.mode}</td>
+          <td class="mono">${r.faithfulness}</td>
+          <td class="mono">${r.relevance}</td>
+          <td class="mono">${r.recall_at_5 || "N/A"}</td>
+          <td class="mono">${r.mrr_at_10 || "N/A"}</td>
+          <td class="mono">${r.fact_coverage_pct ? r.fact_coverage_pct + "%" : "N/A"}</td>
+          <td class="mono">${r.citation_validity_pct}%</td>
+          <td class="mono">${(parseFloat(r.p50_latency_ms) / 1000).toFixed(2)}s</td>
+        </tr>
+      `).join("");
+    }
+
+    async function init() {
+      const [sumRes, csvRes] = await Promise.all([
+        fetch("./results/summary_metrics.json"),
+        fetch("./results/category_breakdown.csv")
+      ]);
+      const summary = await sumRes.json();
+      CAT_ROWS = parseCsv(await csvRes.text());
+
+      const order = ["direct_llm", "dense_faiss", "sparse_bm25", "hybrid_rerank"];
+      document.getElementById("modes-tbody").innerHTML = order.map((m) => {
+        const s = summary[m];
+        return `
+          <tr>
+            <td>${LABELS[m]}</td>
+            <td class="mono">${s.mean_faithfulness.toFixed(2)} / 5</td>
+            <td class="mono ${m === 'hybrid_rerank' ? 'ok' : ''}">${(s.mean_recall_at_5 * 100).toFixed(2)}%</td>
+            <td class="mono">${s.citation_validity_pct.toFixed(1)}%</td>
+            <td class="mono">${s.trap_abstention_accuracy_pct.toFixed(1)}%</td>
+            <td class="mono">${s.retrieval_latency_p50_ms.toFixed(1)} ms</td>
+          </tr>
+        `;
+      }).join("");
+
+      renderCategory("table_numeric");
+
+      if (window.Plotly) {
+        Plotly.newPlot("chart-modes", [
+          {
+            name: "HitRate@5 (%)",
+            x: order.map((m) => LABELS[m]),
+            y: order.map((m) => summary[m].mean_recall_at_5 * 100),
+            type: "bar",
+            marker: { color: "#10b981" },
+          },
+          {
+            name: "Citation Validity (%)",
+            x: order.map((m) => LABELS[m]),
+            y: order.map((m) => summary[m].citation_validity_pct),
+            type: "bar",
+            marker: { color: "#d4af37" },
+          }
+        ], {
+          barmode: "group",
+          paper_bgcolor: "rgba(0,0,0,0)",
+          plot_bgcolor: "rgba(0,0,0,0)",
+          font: { color: "#cbd5e1", size: 11 },
+          margin: { t: 20, r: 16, b: 65, l: 44 },
+          yaxis: { title: "Score (%)", range: [0, 105], gridcolor: "rgba(255,255,255,0.07)" },
+          legend: { orientation: "h", y: 1.15 },
+        }, { displayModeBar: false, responsive: true });
+      }
+    }
+
+    document.getElementById("cat-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cat]");
+      if (!btn) return;
+      document.querySelectorAll("#cat-pills .pill").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      renderCategory(btn.dataset.cat);
+    });
+
+    window.addEventListener("load", init);
+  </script>
+</body>
+</html>
