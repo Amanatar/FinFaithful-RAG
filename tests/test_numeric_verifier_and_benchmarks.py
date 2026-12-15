@@ -15,6 +15,7 @@ from numeric_verifier import (  # noqa: E402
 )
 from generator import query_aware_trim_chunk, verify_citations  # noqa: E402
 from benchmarks import BENCHMARK_120_DATA, validate_sec_10k_benchmark_120  # noqa: E402
+from xbrl_lookup import query_xbrl_facts  # noqa: E402
 
 
 def test_numeric_verifier_catches_parametric_leak_regression():
@@ -92,3 +93,29 @@ def test_modular_benchmarks_package_integrity():
     assert is_valid is True
     assert stats["passed"] == 120
     assert stats["failed"] == 0
+
+
+def test_single_paragraph_prose_chunk_never_wiped_by_trimmer():
+    """Regression test: single-line SEC prose > 1400 chars must NEVER collapse back to header only."""
+    long_prose = (
+        "[Ticker: AAPL | Form: 10-K | Fiscal Year: 2026 | Section: Item 7 | Chunk: 6]\n"
+        + ("Apple Inc. discusses geographic net sales performance across product lines in detail. " * 22)
+        + "Mac net sales increased 13% from $33,708 million in 2025 to $37,929 million in 2026 driven by higher laptop sales. "
+        + ("Additional macroeconomic commentary on foreign exchange rates and supply chain resilience. " * 10)
+    )
+    trimmed = query_aware_trim_chunk(long_prose, "What was Mac growth percentage from 2025 to 2026?", max_chars=900)
+    assert len(trimmed) <= 900
+    assert len(trimmed) >= 450, f"Single-paragraph chunk collapsed to {len(trimmed)} chars!"
+    assert "37,929" in trimmed and "33,708" in trimmed
+
+
+def test_xbrl_offline_lookup_comparative():
+    """Verifies cached SEC EDGAR XBRL lookup works offline for multi-ticker comparative queries."""
+    res = query_xbrl_facts("Compare Apple and Microsoft total revenue and R&D expense", ["AAPL", "MSFT"])
+    assert res is not None
+    assert res["chunk_id"] == "XBRL"
+    assert "AAPL" in res["text"] and "MSFT" in res["text"]
+    assert res["fact_count"] >= 4
+
+    ok_cit = verify_citations("Apple revenue was $478,834M [AAPL | FY XBRL | SEC CompanyFacts | Chunk XBRL].", [res])
+    assert ok_cit["is_valid"] is True and ok_cit["phantom_citations"] == []

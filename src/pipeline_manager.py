@@ -190,6 +190,7 @@ def query_pipeline(
         retrieved_chunks=ret_res["chunks"],
         mode=mode,
         scope_check=ret_res.get("scope_check"),
+        detected_tickers=ret_res.get("detected_tickers"),
     )
 
     return {
@@ -205,6 +206,7 @@ def query_pipeline(
         "total_latency_ms": ret_res["total_latency_ms"] + gen_res["generation_latency_ms"],
         "answer": gen_res["answer"],
         "citation_audit": gen_res["citation_audit"],
+        "verification_chunks": gen_res.get("verification_chunks"),
         "engine": gen_res["engine"],
     }
 

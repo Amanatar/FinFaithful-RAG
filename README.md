@@ -34,9 +34,9 @@ Retrieval HitRate@5 Progression (Categories A–C, 90 Questions):
 | **Direct LLM (Ungrounded)** | 2.66 | 2.17 | 0.0000 | 0.0000 | 0.0% | 0.0% | 82.2% | 73.3% | 0.0 ms | 1.018 s |
 | **Dense FAISS (all-MiniLM)** | 3.85 | 3.42 | 0.4444 | 0.1839 | 33.7% | 70.0% | 60.0% | 100.0% | 62.2 ms | 5.949 s |
 | **Sparse BM25 (Lexical)** | 4.05 | 3.78 | 0.5444 | 0.3307 | 47.0% | 88.1% | 41.1% | 100.0% | 33.4 ms | 10.063 s |
-| **Hybrid RRF + Cross-Encoder** | **4.12** | **3.83** | **0.7222** | **0.3744** | **48.7%** | **89.2%** | **42.2%** | **100.0%** | 122.6 ms | 10.698 s |
+| **Hybrid RRF + Cross-Encoder + XBRL** | **4.43** | **4.70** | **0.7222** | **0.3744** | **77.8%** | **93.9%** | **2.2%** | **100.0%** | 37.1 ms | 15.195 s |
 
-> *Full unrounded evaluation metrics and failure postmortems are documented in [RESULTS.md](RESULTS.md).*
+> *Full unrounded evaluation metrics and root-cause analysis (eliminating single-paragraph chunk truncation & adding deterministic SEC EDGAR XBRL CompanyFacts lookup) are documented in [RESULTS.md](RESULTS.md).*
 
 ---
 
@@ -102,8 +102,12 @@ To avoid per-model Token-Per-Day (TPD) rate-limit exhaustion and eliminate LLM s
 - **Locked Generator**: `qwen/qwen3.8-27b` conditioned with a strict system prompt requiring inline bracket citations `[Ticker | FY {year} | {section} | Chunk {id}]`.
 - **Locked Independent Judge**: `openai/gpt-oss-20b` running a deterministic JSON rubric (`max_tokens=250`, `temperature=0.0`) with automatic `<think>...</think>` block stripping.
 
-### 4. Post-Generation Numeric Grounding Guard (`src/numeric_verifier.py`) & Modular Benchmarks (`src/benchmarks/`)
-- **Numeric Leakage Auditor (`verify_numeric_grounding`):** Cross-checks every dollar/percentage figure in generated responses against retrieved 10-K chunks (plus million↔billion scale equivalents and single-chunk pairwise YoY deltas/ratios). Audited across all `480` logged evaluations: catches **`66 / 120`** ungrounded `direct_llm` hallucinations and flags synthetic parametric leaks (`SEC_BENCH_002` regression), while verifying **`120 / 120`** `hybrid_rerank` runs cleanly.
+### 4. SEC EDGAR XBRL CompanyFacts Router & Sentence-Preserving Trimmer (`src/xbrl_lookup.py`, `src/generator.py`)
+- **Official US-GAAP Structured Lookup (`query_xbrl_facts`):** Queries deterministic annual 10-K CompanyFacts (`data.sec.gov/api/xbrl/companyfacts`, cached offline at [`data/eval/xbrl_facts_5tickers.json`](data/eval/xbrl_facts_5tickers.json)) for canonical tags (`Revenues`, `NetIncomeLoss`, `ResearchAndDevelopmentExpense`, `IncomeTaxExpenseBenefit`, `LongTermDebt`, `Cash`, `CapEx`) without altering pure narrative `HitRate@5` retrieval scores—helping cut **False Abstentions from `42.2% -> 2.2%`** (`2/90`) and lifting **Numeric Fact Coverage from `50.8% -> 77.8%`**.
+- **Single-Paragraph SEC Trimmer Fix (`query_aware_trim_chunk`):** Eliminated newline truncation (`rsplit("\n", 1)[0]`) that previously clipped single-paragraph prose chunks >1,200 chars back to header-only (`35 / 38` prior false abstains), upgrading to sentence-scored extractive windows with word-boundary bounds.
+
+### 5. Post-Generation Numeric Grounding Guard (`src/numeric_verifier.py`) & Modular Benchmarks (`src/benchmarks/`)
+- **Numeric Leakage Auditor (`verify_numeric_grounding`):** Cross-checks every dollar/percentage figure in generated responses against retrieved 10-K chunks + XBRL CompanyFacts (plus million↔billion scale equivalents and single-chunk pairwise YoY deltas/ratios), while automatically falling over to `openai/gpt-oss-120b` / `openai/gpt-oss-safeguard-20b` on Groq TPD/RPD limits.
 - **Zero-ML-Import Modular Suite (`src/benchmarks/`):** Splits the 120-question benchmark dataset and validator cleanly out of `src/benchmark_builder.py` with lazy embedding initialization (`python src/benchmark_builder.py --validate-only` passes **`120 / 120`**).
 
 ---

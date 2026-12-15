@@ -420,7 +420,7 @@ def evaluate_single_run(
                 judge_res = judge_answer(
                     question=item["question"],
                     answer=answer,
-                    context_chunks=retrieved_chunks[:5],
+                    context_chunks=pipeline_result.get("verification_chunks") or retrieved_chunks[:5],
                     item=item,
                 )
                 judge_latency_ms = (time.perf_counter() - t_judge_0) * 1000.0

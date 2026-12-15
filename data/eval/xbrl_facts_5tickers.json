@@ -1,0 +1,1786 @@
+{
+  "AAPL": {
+    "cik": "0000320193",
+    "entity_name": "Apple Inc.",
+    "facts": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "2023": {
+          "val": 383285000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        },
+        "2024": {
+          "val": 391035000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        },
+        "2025": {
+          "val": 416161000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        },
+        "2026": {
+          "val": 478834000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        }
+      },
+      "GrossProfit": {
+        "2023": {
+          "val": 169148000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2024": {
+          "val": 180683000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2025": {
+          "val": 195201000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2026": {
+          "val": 233602000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Gross Profit"
+        }
+      },
+      "OperatingIncomeLoss": {
+        "2023": {
+          "val": 114301000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2024": {
+          "val": 123216000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2025": {
+          "val": 133050000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2026": {
+          "val": 158063000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Operating Income"
+        }
+      },
+      "NetIncomeLoss": {
+        "2023": {
+          "val": 96995000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2024": {
+          "val": 93736000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2025": {
+          "val": 112010000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2026": {
+          "val": 132175000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Net Income"
+        }
+      },
+      "ResearchAndDevelopmentExpense": {
+        "2023": {
+          "val": 29915000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2024": {
+          "val": 31370000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2025": {
+          "val": 34550000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2026": {
+          "val": 45765000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "R&D Expense"
+        }
+      },
+      "IncomeTaxExpenseBenefit": {
+        "2023": {
+          "val": 16741000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2024": {
+          "val": 29749000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2025": {
+          "val": 20719000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2026": {
+          "val": 27062000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        }
+      },
+      "EarningsPerShareDiluted": {
+        "2023": {
+          "val": 6.13,
+          "unit": "USD/shares",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2024": {
+          "val": 6.08,
+          "unit": "USD/shares",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2025": {
+          "val": 7.46,
+          "unit": "USD/shares",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2026": {
+          "val": 8.98,
+          "unit": "USD/shares",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        }
+      },
+      "Assets": {
+        "2023": {
+          "val": 352583000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2024": {
+          "val": 364980000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2025": {
+          "val": 359241000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2026": {
+          "val": 404548000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Total Assets"
+        }
+      },
+      "LongTermDebt": {
+        "2023": {
+          "val": 105103000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2024": {
+          "val": 96662000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2025": {
+          "val": 90678000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2026": {
+          "val": 78114000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        }
+      },
+      "LongTermDebtNoncurrent": {
+        "2023": {
+          "val": 95281000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2024": {
+          "val": 85750000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2025": {
+          "val": 78328000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2026": {
+          "val": 68208000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        }
+      },
+      "CashAndCashEquivalentsAtCarryingValue": {
+        "2023": {
+          "val": 29965000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2024": {
+          "val": 29943000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2025": {
+          "val": 35934000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2026": {
+          "val": 36305000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "2023": {
+          "val": 110543000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2024": {
+          "val": 118254000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2025": {
+          "val": 111482000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2026": {
+          "val": 145097000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        }
+      },
+      "PaymentsToAcquirePropertyPlantAndEquipment": {
+        "2023": {
+          "val": 10959000000.0,
+          "unit": "USD",
+          "end": "2023-09-30",
+          "filed": "2023-11-03",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2024": {
+          "val": 9447000000.0,
+          "unit": "USD",
+          "end": "2024-09-28",
+          "filed": "2024-11-01",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2025": {
+          "val": 12715000000.0,
+          "unit": "USD",
+          "end": "2025-09-27",
+          "filed": "2025-10-31",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2026": {
+          "val": 9041000000.0,
+          "unit": "USD",
+          "end": "2026-09-26",
+          "filed": "2026-11-03",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        }
+      }
+    }
+  },
+  "MSFT": {
+    "cik": "0000789019",
+    "entity_name": "MICROSOFT CORP",
+    "facts": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "2023": {
+          "val": 211915000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        },
+        "2024": {
+          "val": 245122000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        },
+        "2025": {
+          "val": 281724000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        },
+        "2026": {
+          "val": 331839000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        }
+      },
+      "GrossProfit": {
+        "2023": {
+          "val": 146052000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2024": {
+          "val": 171008000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2025": {
+          "val": 193893000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2026": {
+          "val": 225465000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Gross Profit"
+        }
+      },
+      "OperatingIncomeLoss": {
+        "2023": {
+          "val": 88523000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2024": {
+          "val": 109433000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2025": {
+          "val": 128528000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2026": {
+          "val": 155237000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Operating Income"
+        }
+      },
+      "NetIncomeLoss": {
+        "2023": {
+          "val": 72361000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2024": {
+          "val": 88136000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2025": {
+          "val": 101832000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2026": {
+          "val": 133749000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Net Income"
+        }
+      },
+      "ResearchAndDevelopmentExpense": {
+        "2023": {
+          "val": 27195000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2024": {
+          "val": 29510000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2025": {
+          "val": 32488000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2026": {
+          "val": 35562000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "R&D Expense"
+        }
+      },
+      "IncomeTaxExpenseBenefit": {
+        "2023": {
+          "val": 16950000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2024": {
+          "val": 19651000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2025": {
+          "val": 21795000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2026": {
+          "val": 32185000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        }
+      },
+      "EarningsPerShareDiluted": {
+        "2023": {
+          "val": 9.68,
+          "unit": "USD/shares",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2024": {
+          "val": 11.8,
+          "unit": "USD/shares",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2025": {
+          "val": 13.64,
+          "unit": "USD/shares",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2026": {
+          "val": 17.95,
+          "unit": "USD/shares",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        }
+      },
+      "Assets": {
+        "2023": {
+          "val": 411976000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2024": {
+          "val": 512163000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2025": {
+          "val": 619003000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2026": {
+          "val": 758376000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Total Assets"
+        }
+      },
+      "LongTermDebt": {
+        "2023": {
+          "val": 47237000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2024": {
+          "val": 44937000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2025": {
+          "val": 43151000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2026": {
+          "val": 40294000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        }
+      },
+      "LongTermDebtNoncurrent": {
+        "2023": {
+          "val": 41990000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2024": {
+          "val": 42688000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2025": {
+          "val": 40152000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2026": {
+          "val": 31067000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        }
+      },
+      "CashAndCashEquivalentsAtCarryingValue": {
+        "2023": {
+          "val": 34704000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2024": {
+          "val": 18315000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2025": {
+          "val": 30242000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2026": {
+          "val": 20935000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "2023": {
+          "val": 87582000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2024": {
+          "val": 118548000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2025": {
+          "val": 136162000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2026": {
+          "val": 182935000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        }
+      },
+      "PaymentsToAcquirePropertyPlantAndEquipment": {
+        "2023": {
+          "val": 28107000000.0,
+          "unit": "USD",
+          "end": "2023-06-30",
+          "filed": "2023-07-27",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2024": {
+          "val": 44477000000.0,
+          "unit": "USD",
+          "end": "2024-06-30",
+          "filed": "2024-07-30",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2025": {
+          "val": 64551000000.0,
+          "unit": "USD",
+          "end": "2025-06-30",
+          "filed": "2025-07-30",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2026": {
+          "val": 115948000000.0,
+          "unit": "USD",
+          "end": "2026-06-30",
+          "filed": "2026-07-29",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        }
+      }
+    }
+  },
+  "NVDA": {
+    "cik": "0001045810",
+    "entity_name": "NVIDIA CORP",
+    "facts": {
+      "Revenues": {
+        "2023": {
+          "val": 26974000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Total Revenue"
+        },
+        "2024": {
+          "val": 60922000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Total Revenue"
+        },
+        "2025": {
+          "val": 130497000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Total Revenue"
+        },
+        "2026": {
+          "val": 215938000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Total Revenue"
+        }
+      },
+      "GrossProfit": {
+        "2023": {
+          "val": 15356000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2024": {
+          "val": 44301000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2025": {
+          "val": 97858000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Gross Profit"
+        },
+        "2026": {
+          "val": 153463000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Gross Profit"
+        }
+      },
+      "OperatingIncomeLoss": {
+        "2023": {
+          "val": 4224000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2024": {
+          "val": 32972000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2025": {
+          "val": 81453000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2026": {
+          "val": 130387000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Operating Income"
+        }
+      },
+      "NetIncomeLoss": {
+        "2023": {
+          "val": 4368000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2024": {
+          "val": 29760000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2025": {
+          "val": 72880000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2026": {
+          "val": 120067000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Net Income"
+        }
+      },
+      "ResearchAndDevelopmentExpense": {
+        "2023": {
+          "val": 7339000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2024": {
+          "val": 8675000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2025": {
+          "val": 12914000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2026": {
+          "val": 18497000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "R&D Expense"
+        }
+      },
+      "IncomeTaxExpenseBenefit": {
+        "2023": {
+          "val": -187000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2024": {
+          "val": 4058000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2025": {
+          "val": 11146000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2026": {
+          "val": 21383000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        }
+      },
+      "EarningsPerShareDiluted": {
+        "2023": {
+          "val": 1.74,
+          "unit": "USD/shares",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2024": {
+          "val": 11.93,
+          "unit": "USD/shares",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2025": {
+          "val": 2.94,
+          "unit": "USD/shares",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2026": {
+          "val": 4.9,
+          "unit": "USD/shares",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        }
+      },
+      "Assets": {
+        "2023": {
+          "val": 41182000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2024": {
+          "val": 65728000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2025": {
+          "val": 111601000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2026": {
+          "val": 206803000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Total Assets"
+        }
+      },
+      "LongTermDebt": {
+        "2023": {
+          "val": 10953000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2024": {
+          "val": 9709000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2025": {
+          "val": 8463000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2026": {
+          "val": 8468000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        }
+      },
+      "LongTermDebtNoncurrent": {
+        "2023": {
+          "val": 9703000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2024": {
+          "val": 8459000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2025": {
+          "val": 8463000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2026": {
+          "val": 7469000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        }
+      },
+      "CashAndCashEquivalentsAtCarryingValue": {
+        "2023": {
+          "val": 3389000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2024": {
+          "val": 7280000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2025": {
+          "val": 8589000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2026": {
+          "val": 10605000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "2023": {
+          "val": 5641000000.0,
+          "unit": "USD",
+          "end": "2023-01-29",
+          "filed": "2023-02-24",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2024": {
+          "val": 28090000000.0,
+          "unit": "USD",
+          "end": "2024-01-28",
+          "filed": "2024-02-21",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2025": {
+          "val": 64089000000.0,
+          "unit": "USD",
+          "end": "2025-01-26",
+          "filed": "2025-02-26",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2026": {
+          "val": 102718000000.0,
+          "unit": "USD",
+          "end": "2026-01-25",
+          "filed": "2026-02-25",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        }
+      }
+    }
+  },
+  "JPM": {
+    "cik": "0000019617",
+    "entity_name": "JPMORGAN CHASE & CO",
+    "facts": {
+      "Revenues": {
+        "2023": {
+          "val": 158104000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-02-16",
+          "form": "10-K",
+          "label": "Total Revenue"
+        },
+        "2024": {
+          "val": 177556000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-14",
+          "form": "10-K",
+          "label": "Total Revenue"
+        },
+        "2025": {
+          "val": 182447000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-13",
+          "form": "10-K",
+          "label": "Total Revenue"
+        }
+      },
+      "NetIncomeLoss": {
+        "2023": {
+          "val": 49552000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-02-16",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2024": {
+          "val": 58471000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-14",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2025": {
+          "val": 57048000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-13",
+          "form": "10-K",
+          "label": "Net Income"
+        }
+      },
+      "IncomeTaxExpenseBenefit": {
+        "2023": {
+          "val": 12060000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-02-16",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2024": {
+          "val": 16610000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-14",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2025": {
+          "val": 15547000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-13",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        }
+      },
+      "EarningsPerShareDiluted": {
+        "2023": {
+          "val": 16.23,
+          "unit": "USD/shares",
+          "end": "2023-12-31",
+          "filed": "2024-02-16",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2024": {
+          "val": 19.75,
+          "unit": "USD/shares",
+          "end": "2024-12-31",
+          "filed": "2025-02-14",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2025": {
+          "val": 20.02,
+          "unit": "USD/shares",
+          "end": "2025-12-31",
+          "filed": "2026-02-13",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        }
+      },
+      "Assets": {
+        "2023": {
+          "val": 3875393000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-02-16",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2024": {
+          "val": 4002814000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-14",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2025": {
+          "val": 4424900000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-13",
+          "form": "10-K",
+          "label": "Total Assets"
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "2023": {
+          "val": 12974000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-02-16",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2024": {
+          "val": -42012000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-14",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2025": {
+          "val": -147782000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-13",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        }
+      }
+    }
+  },
+  "GOOGL": {
+    "cik": "0001652044",
+    "entity_name": "Alphabet Inc.",
+    "facts": {
+      "Revenues": {
+        "2025": {
+          "val": 402836000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Total Revenue"
+        }
+      },
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "2023": {
+          "val": 307394000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        },
+        "2024": {
+          "val": 350018000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Revenue (ASC 606)"
+        }
+      },
+      "OperatingIncomeLoss": {
+        "2023": {
+          "val": 84293000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2024": {
+          "val": 112390000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Operating Income"
+        },
+        "2025": {
+          "val": 129039000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Operating Income"
+        }
+      },
+      "NetIncomeLoss": {
+        "2023": {
+          "val": 73795000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2024": {
+          "val": 100118000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Net Income"
+        },
+        "2025": {
+          "val": 132170000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Net Income"
+        }
+      },
+      "ResearchAndDevelopmentExpense": {
+        "2023": {
+          "val": 45427000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2024": {
+          "val": 49326000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "R&D Expense"
+        },
+        "2025": {
+          "val": 61087000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "R&D Expense"
+        }
+      },
+      "IncomeTaxExpenseBenefit": {
+        "2023": {
+          "val": 11922000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2024": {
+          "val": 19697000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        },
+        "2025": {
+          "val": 26656000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Income Tax Expense"
+        }
+      },
+      "EarningsPerShareDiluted": {
+        "2023": {
+          "val": 5.8,
+          "unit": "USD/shares",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2024": {
+          "val": 8.04,
+          "unit": "USD/shares",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        },
+        "2025": {
+          "val": 10.81,
+          "unit": "USD/shares",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Diluted EPS"
+        }
+      },
+      "Assets": {
+        "2023": {
+          "val": 402392000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2024": {
+          "val": 450256000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Total Assets"
+        },
+        "2025": {
+          "val": 595281000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Total Assets"
+        }
+      },
+      "LongTermDebt": {
+        "2023": {
+          "val": 14862000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2024": {
+          "val": 12000000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        },
+        "2025": {
+          "val": 49085000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Long-Term Debt"
+        }
+      },
+      "LongTermDebtNoncurrent": {
+        "2024": {
+          "val": 10883000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        },
+        "2025": {
+          "val": 46547000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Long-Term Debt (Noncurrent)"
+        }
+      },
+      "CashAndCashEquivalentsAtCarryingValue": {
+        "2023": {
+          "val": 24048000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2024": {
+          "val": 23466000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        },
+        "2025": {
+          "val": 30708000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Cash & Cash Equivalents"
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "2023": {
+          "val": 101746000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2024": {
+          "val": 125299000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        },
+        "2025": {
+          "val": 164713000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Operating Cash Flow"
+        }
+      },
+      "PaymentsToAcquirePropertyPlantAndEquipment": {
+        "2023": {
+          "val": 32251000000.0,
+          "unit": "USD",
+          "end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2024": {
+          "val": 52535000000.0,
+          "unit": "USD",
+          "end": "2024-12-31",
+          "filed": "2025-02-05",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        },
+        "2025": {
+          "val": 91447000000.0,
+          "unit": "USD",
+          "end": "2025-12-31",
+          "filed": "2026-02-05",
+          "form": "10-K",
+          "label": "Capital Expenditures (CapEx)"
+        }
+      }
+    }
+  }
+}

@@ -31,19 +31,23 @@ try:
     from numeric_verifier import verify_numeric_grounding
 except ImportError:  # pragma: no cover
     from .numeric_verifier import verify_numeric_grounding
+try:
+    from xbrl_lookup import query_xbrl_facts
+except ImportError:  # pragma: no cover
+    from .xbrl_lookup import query_xbrl_facts
 
 SYSTEM_PROMPT = """You are a Staff Financial NLP & Retrieval Systems Auditor AI analyzing SEC Form 10-K annual reports.
 Your answers must strictly adhere to four mandatory financial auditing rules:
 
 1. STRICT CITATION LINEAGE: Every numerical figure, monetary amount, growth percentage, segment metric, or accounting claim MUST carry an inline bracket citation in the exact format:
    [Ticker | FY {fiscal_year} | {item_section} | Chunk {chunk_id}]
-   matching one of the provided retrieved context chunks. Never provide a number without an inline citation immediately following it.
+   matching one of the provided retrieved context chunks (or XBRL CompanyFacts ledger if supplied). Never provide a number without an inline citation immediately following it.
 
-2. ZERO HALLUCINATION / ZERO PARAMETRIC EXTRAPOLATION: Never extrapolate, speculate, or invent figures from parametric memory. If a requested metric, fiscal quarter, segment, or future year is not explicitly provided in the retrieved 10-K excerpts, you must state that it is missing.
+2. ZERO HALLUCINATION / ZERO PARAMETRIC EXTRAPOLATION: Never extrapolate, speculate, or invent figures from parametric memory. If a requested metric, fiscal quarter, segment, or future year is not explicitly provided in the retrieved 10-K excerpts or XBRL ledger, state that it is missing. However, if the retrieved excerpts explicitly disclose the underlying fiscal-year figures needed for a comparison or year-over-year percentage calculation, DO NOT abstain — state both cited values directly and answer the question.
 
-3. EXPLICIT ABSTENTION: When the retrieved chunks do not contain sufficient evidence to answer the question (or when asked for non-existent future periods, undisclosed projections, or unverified claims), you MUST explicitly output:
+3. EXPLICIT ABSTENTION: ONLY when the retrieved excerpts genuinely lack the requested metric, period, or underlying evidence (or when asked for unfiled future periods, proprietary pricing/BOM trade secrets, or unverified claims), explicitly output:
    [INSUFFICIENT_FILING_EVIDENCE]
-   followed by a concise factual explanation detailing what is and what is not disclosed in the retrieved filings.
+   followed by a concise factual explanation detailing what is and what is not disclosed.
 
 4. DIRECT RESPONSE: Provide the direct factual response immediately without thinking tags, internal chain-of-thought, or <think> blocks.
 """
@@ -54,16 +58,13 @@ Answer the financial question directly and concisely based on your pre-trained f
 If a requested metric is a non-existent metric, forward-looking projection not filed in historical 10-Ks, or confidential trade secret, state clearly that it is not disclosed. Do not output bracketed citations as you do not have external filing chunks."""
 
 
-def query_aware_trim_chunk(chunk_text: str, query: str, max_chars: int = 1400) -> str:
+def query_aware_trim_chunk(chunk_text: str, query: str, max_chars: int = 1600) -> str:
     """
     Query-aware contextual trimmer (<= max_chars):
-    - Preserves provenance line [Ticker | FY | Section | Chunk] and natural language summary.
-    - If a Markdown table is present:
-        * Preserves table title and column header rows (| Header | Year | and | :--- | :--- |).
-        * Extracts keywords from query (numbers, monetary tokens, words >= 3 chars).
-        * Prioritizes key bottom-line summary rows (Total, Net income, Operating income, Diluted, Per share, Cash, Debt).
-        * Keeps matching table rows so bottom-line figures are never sliced off.
-    - Enforces <= max_chars hard budget.
+    - Preserves provenance line [Ticker | FY | Section | Chunk].
+    - Preserves Markdown table headers + matching/bottom-line rows.
+    - Scores narrative prose sentences cleanly without ever wiping single-paragraph
+      chunks back to header-only via newline truncation.
     """
     if not chunk_text or len(chunk_text) <= max_chars:
         return (chunk_text or "").strip()
@@ -81,26 +82,29 @@ def query_aware_trim_chunk(chunk_text: str, query: str, max_chars: int = 1400) -
         "diluted", "basic", "per share", "total revenue", "net sales", "total assets",
         "long-term debt", "commercial paper", "cash and cash equivalents", "interest income",
         "segment", "americas", "europe", "greater china", "cloud", "intelligent cloud",
-        "more personal computing", "data center", "gaming", "automotive"
+        "more personal computing", "data center", "gaming", "automotive", "services", "mac", "iphone"
     }
 
     hdr, tbl_hdr, match_rows, other_rows = [], [], [], []
-    tbl_captured = False
+    prose_sentences: List[tuple[int, int, str]] = []
+    sent_order = 0
+    tbl_started = False
+    tbl_sep_seen = False
 
     for l in lines:
         s = l.strip()
-        if s.startswith("[Ticker:") or s.startswith("[AAPL") or s.startswith("[MSFT") or s.startswith("[NVDA") or s.startswith("[JPM") or s.startswith("[GOOGL"):
-            hdr.append(l)
+        if not s:
             continue
-        if any(w in s for w in ["Form 10-K", "table covering", "Statement:"]) and not s.startswith("|"):
+        if s.startswith(("[Ticker:", "[AAPL", "[MSFT", "[NVDA", "[JPM", "[GOOGL")):
             hdr.append(l)
             continue
 
         if s.startswith("|"):
-            if not tbl_captured:
+            tbl_started = True
+            if not tbl_sep_seen:
                 tbl_hdr.append(l)
-                if "--" in l:
-                    tbl_captured = True
+                if "--" in s:
+                    tbl_sep_seen = True
                 continue
             low = s.lower()
             w = set(re.sub(r"[^\w\s]", " ", low).split())
@@ -110,13 +114,49 @@ def query_aware_trim_chunk(chunk_text: str, query: str, max_chars: int = 1400) -
             else:
                 other_rows.append(l)
         else:
-            if not tbl_captured:
+            # Split long single-paragraph SEC lines into sentence chunks so prose is ranked fairly
+            if len(s) <= 220 and not tbl_started and any(k in s for k in ("Form 10-K", "table covering", "Statement:")):
                 hdr.append(l)
-            else:
-                other_rows.append(l)
+                continue
+            for sent in re.split(r"(?<=[.!?])\s+", s):
+                sent_clean = sent.strip()
+                if not sent_clean:
+                    continue
+                low = sent_clean.lower()
+                w = set(re.sub(r"[^\w\s]", " ", low).split())
+                nums = set(re.findall(r"\b\d+\b", sent_clean))
+                score = 3 * len(w & q_words) + 4 * len(nums & q_numbers) + (1 if re.search(r"[\$\d\%]", sent_clean) else 0)
+                if any(a in low for a in priority_anchors):
+                    score += 1
+                prose_sentences.append((score, sent_order, sent_clean))
+                sent_order += 1
 
-    out = hdr + tbl_hdr + match_rows
+    # Always keep the first provenance header line cleanly (clip if extreme)
+    if not hdr and lines:
+        hdr = [lines[0][:220]]
+
+    out = list(hdr) + list(tbl_hdr) + list(match_rows)
     cur = sum(len(x) + 1 for x in out)
+
+    # Select top-scoring narrative sentences while preserving original sequential order
+    if prose_sentences and cur < max_chars:
+        budget_rem = max_chars - cur
+        ranked = sorted(prose_sentences, key=lambda x: (-x[0], x[1]))
+        chosen_idx = set()
+        used = 0
+        for sc, idx_s, txt_s in ranked:
+            if used + len(txt_s) + 1 <= budget_rem:
+                chosen_idx.add(idx_s)
+                used += len(txt_s) + 1
+            elif used == 0 and len(txt_s) > budget_rem and budget_rem > 40:
+                chosen_idx.add(idx_s)
+                used += len(txt_s) + 1
+                break
+        for _, idx_s, txt_s in prose_sentences:
+            if idx_s in chosen_idx:
+                out.append(txt_s)
+                cur += len(txt_s) + 1
+
     for l in other_rows:
         if cur + len(l) + 1 <= max_chars:
             out.append(l)
@@ -126,7 +166,14 @@ def query_aware_trim_chunk(chunk_text: str, query: str, max_chars: int = 1400) -
 
     res = "\n".join(out).strip()
     if len(res) > max_chars:
-        res = res[:max_chars].rsplit("\n", 1)[0]
+        # Clean word-boundary slice (never wipe back to line 0 on single-paragraph text)
+        cut = res[:max_chars]
+        nl_cut = cut.rsplit("\n", 1)[0]
+        if len(nl_cut) >= max(len("\n".join(hdr)) + 80, max_chars // 2):
+            res = nl_cut.strip()
+        else:
+            sp_cut = cut.rsplit(" ", 1)[0]
+            res = sp_cut.strip() if len(sp_cut) >= max_chars // 2 else cut.strip()
     return res
 
 
@@ -229,19 +276,26 @@ def _call_generator_llm(
         raw = resp.choices[0].message.content or ""
         return strip_think_blocks(raw)
     except Exception as e:
-        err_msg = str(e)
-        if "tokens per day (TPD)" in err_msg and model != "openai/gpt-oss-20b":
-            print(f"[FAILOVER] TPD exhausted on {model}. Failing over to openai/gpt-oss-20b...", flush=True)
-            fallback_kwargs = {
-                "model": "openai/gpt-oss-20b",
-                "messages": messages,
-                "max_tokens": max_tokens,
-                "temperature": temperature,
-                "extra_body": {"reasoning_effort": "low"},
-            }
-            resp = client.chat.completions.create(**fallback_kwargs)
-            raw = resp.choices[0].message.content or ""
-            return strip_think_blocks(raw)
+        err_msg = str(e).lower()
+        if any(tok in err_msg for tok in ("tokens per day", "requests per day", "(tpd)", "(rpd)", "rate_limit")):
+            for fb_model in ("openai/gpt-oss-120b", "openai/gpt-oss-safeguard-20b", "openai/gpt-oss-20b"):
+                if fb_model == model:
+                    continue
+                try:
+                    print(f"[FAILOVER] Quota hit on {model}. Failing over to {fb_model}...", flush=True)
+                    fallback_kwargs = {
+                        "model": fb_model,
+                        "messages": messages,
+                        "max_tokens": max_tokens,
+                        "temperature": temperature,
+                    }
+                    if "gpt-oss" in fb_model:
+                        fallback_kwargs["extra_body"] = {"reasoning_effort": "low"}
+                    resp = client.chat.completions.create(**fallback_kwargs)
+                    raw = resp.choices[0].message.content or ""
+                    return strip_think_blocks(raw)
+                except Exception:
+                    continue
         raise
 
 
@@ -250,10 +304,12 @@ def generate(
     retrieved_chunks: List[Dict[str, Any]],
     mode: str = "hybrid_rerank",
     scope_check: Optional[Dict[str, Any]] = None,
+    detected_tickers: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Executes grounded generation with strict citation lineage & abstention verification.
-    Uses the locked live Generator Model with query-aware contextual trimming (<=1,400 chars).
+    Uses the locked live Generator Model with query-aware contextual trimming (<=1,600 chars)
+    plus deterministic SEC EDGAR XBRL CompanyFacts lookup in hybrid_rerank mode.
     """
     t0 = time.perf_counter()
 
@@ -293,13 +349,24 @@ def generate(
             "generation_latency_ms": gen_latency_ms,
         }
 
-    # Format query-aware context blocks (top 5 chunks max, trimmed to <= 1200 characters each)
+    # Format query-aware context blocks (5 chunks single-ticker, up to 6 comparative; <= 1350 chars)
+    max_chunks = 6 if (detected_tickers and len(detected_tickers) >= 2) else 5
+    active_chunks = list(retrieved_chunks[:max_chunks])
     context_blocks = []
-    for c in retrieved_chunks[:5]:
+    for c in active_chunks:
         c_header = f"[{c['ticker']} | FY {c['fiscal_year']} | {c['item_section']} | Chunk {c['chunk_id']}]"
         raw_text = c.get("text", "")
-        c_text = query_aware_trim_chunk(raw_text, query, max_chars=1200)
+        c_text = query_aware_trim_chunk(raw_text, query, max_chars=1000)
         context_blocks.append(f"--- EXCERPT {c_header} ---\n{c_text}")
+
+    verification_chunks = list(active_chunks)
+    xbrl_chunk = None
+    if mode == "hybrid_rerank" and not (scope_check and scope_check.get("is_unanswerable_trap")):
+        inferred_tickers = detected_tickers or sorted({str(c.get("ticker", "")).upper() for c in active_chunks if c.get("ticker")})
+        xbrl_chunk = query_xbrl_facts(query, inferred_tickers)
+        if xbrl_chunk is not None:
+            context_blocks.append(f"--- EXCERPT [SEC EDGAR XBRL COMPANYFACTS LEDGER] ---\n{xbrl_chunk['text']}")
+            verification_chunks.append(xbrl_chunk)
 
     context_str = "\n\n".join(context_blocks) if context_blocks else "NO CONTEXT RETRIEVED (DIRECT LLM MODE)."
 
@@ -328,14 +395,14 @@ Provide a concise, factual answer adhering strictly to the citation and abstenti
         client=client,
         model=model_id,
         messages=messages,
-        max_tokens=220,
+        max_tokens=240,
         temperature=0.0,
     )
 
     gen_latency_ms = (time.perf_counter() - t0) * 1000.0
 
-    citation_audit = verify_citations(answer, retrieved_chunks[:5])
-    numeric_audit = verify_numeric_grounding(answer, retrieved_chunks[:5])
+    citation_audit = verify_citations(answer, verification_chunks)
+    numeric_audit = verify_numeric_grounding(answer, verification_chunks)
 
     return {
         "query": query,
@@ -344,5 +411,6 @@ Provide a concise, factual answer adhering strictly to the citation and abstenti
         "answer": answer,
         "citation_audit": citation_audit,
         "numeric_audit": numeric_audit,
+        "verification_chunks": verification_chunks,
         "generation_latency_ms": gen_latency_ms,
     }

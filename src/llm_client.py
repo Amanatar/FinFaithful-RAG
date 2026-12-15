@@ -85,19 +85,22 @@ def resolve_generator_llm() -> Tuple[OpenAI, str, str]:
             os.getenv("GROQ_GENERATOR_MODEL", ""),
             "qwen/qwen3.8-27b",
             "openai/gpt-oss-120b",
-            "meta-llama/llama-4-scout-17b-16e-instruct",
-            "llama-3.1-8b-instant",
+            "openai/gpt-oss-safeguard-20b",
+            "openai/gpt-oss-20b",
         ]
         for m in [c for c in groq_gen_candidates if c]:
             try:
-                resp = client.chat.completions.create(
-                    model=m,
-                    messages=[{"role": "user", "content": "Respond OK"}],
-                    max_tokens=5,
-                    temperature=0.0,
-                )
+                kw = {
+                    "model": m,
+                    "messages": [{"role": "user", "content": "Respond OK"}],
+                    "max_tokens": 30 if "gpt-oss" in m else 5,
+                    "temperature": 0.0,
+                }
+                if "gpt-oss" in m:
+                    kw["extra_body"] = {"reasoning_effort": "low"}
+                resp = client.chat.completions.create(**kw)
                 txt = strip_think_blocks(resp.choices[0].message.content or "")
-                if txt or resp.choices[0].message.content is not None:
+                if txt or resp.choices[0].message.content is not None or getattr(resp.choices[0].message, "reasoning", ""):
                     _CACHED_GEN_CLIENT = client
                     _CACHED_GEN_PROVIDER = "groq"
                     _CACHED_GEN_MODEL = m
@@ -135,8 +138,8 @@ def resolve_judge_llm() -> Tuple[OpenAI, str, str]:
         groq_judge_candidates = [
             os.getenv("GROQ_JUDGE_MODEL", ""),
             "openai/gpt-oss-20b",
+            "openai/gpt-oss-safeguard-20b",
             "openai/gpt-oss-120b",
-            "llama-3.1-8b-instant",
             "allam-2-7b",
         ]
         for m in [c for c in groq_judge_candidates if c]:
