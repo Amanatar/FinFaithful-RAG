@@ -8,7 +8,7 @@ instead of retrieved chunk numbers) and eliminates LLM mental-arithmetic drift o
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 
 # Matches currency/percent/decimal numbers like $254,098, 123.3, 14.5%, -3.2%
@@ -47,6 +47,26 @@ def _to_float_variants(raw_num: str, unit: str = "") -> List[float]:
     return variants
 
 
+# Converts GAAP parenthetical accounting negatives like ($1,234), $(1,234), (4.2%)
+_PAREN_NEG_DOLLAR = re.compile(r"\$\(\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(%|percent|percentage|million|billion|thousand|M|B|K)?\s*\)", re.IGNORECASE)
+_PAREN_NEG_INNER = re.compile(r"\(\s*(\$?\d{1,3}(?:,\d{3})*(?:\.\d+)?|\$?\d+(?:\.\d+)?)\s*(%|percent|percentage|million|billion|thousand|M|B|K)?\s*\)", re.IGNORECASE)
+
+
+def _normalize_accounting_negatives(text: str) -> str:
+    """Convert parenthetical GAAP negatives e.g. ($1,234), $(1,234), (4.5%) into signed tokens while ignoring standalone years."""
+    out = _PAREN_NEG_DOLLAR.sub(lambda m: f"-${m.group(1)}{' ' + m.group(2) if m.group(2) else ''}", text)
+
+    def _repl(match: re.Match) -> str:
+        inner = match.group(1)
+        unit = match.group(2) or ""
+        plain = inner.replace("$", "").replace(",", "")
+        if "$" not in inner and not unit and plain.isdigit() and 2015 <= int(plain) <= 2035:
+            return match.group(0)
+        return f"-{inner}{' ' + unit if unit else ''}"
+
+    return _PAREN_NEG_INNER.sub(_repl, out)
+
+
 def extract_numeric_claims(text: str, min_abs_value: float = 0.0) -> List[Dict[str, Any]]:
     """
     Extracts numeric mentions from answer text while stripping bracketed citations,
@@ -55,6 +75,7 @@ def extract_numeric_claims(text: str, min_abs_value: float = 0.0) -> List[Dict[s
     scrubbed = _STRIP_CITATIONS.sub(" ", text or "")
     scrubbed = _ITEM_REF.sub(" ", scrubbed)
     scrubbed = _FORM_REF.sub(" ", scrubbed)
+    scrubbed = _normalize_accounting_negatives(scrubbed)
 
     claims: List[Dict[str, Any]] = []
     for match in _NUM_PATTERN.finditer(scrubbed):

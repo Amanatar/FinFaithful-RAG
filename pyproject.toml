@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finfaithful-rag"
+version = "2.1.0"
+description = "Audited SEC Form 10-K Hybrid RRF + Cross-Encoder + XBRL RAG & LLM-as-a-Judge faithfulness benchmark"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.24.0",
+  "pandas>=2.0.0",
+  "requests>=2.31.0",
+  "rank-bm25>=0.2.2",
+  "faiss-cpu>=1.8.0",
+  "sentence-transformers>=3.0.0",
+  "openai>=1.30.0",
+  "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+finfaithful-verify = "scripts.verify_ground_truth:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*", "scripts*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = [".pytest_cache", "__pycache__"]
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E501", "E402"]

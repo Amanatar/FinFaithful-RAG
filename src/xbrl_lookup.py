@@ -161,7 +161,6 @@ def query_xbrl_facts(
     want_old_years = any(y in q_lower for y in ("2023", "2024"))
     lines = []
     fact_rows = []
-    seen_labels = set()
     for t in tickers:
         t_up = t.upper()
         if t_up not in cache:
