@@ -31,13 +31,15 @@ jobs:
         env:
           PYTHONPATH: "src:."
         run: |
-          ruff check src/finfaithful src/numeric_verifier.py src/xbrl_lookup.py scripts/verify_ground_truth.py examples tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py
+          ruff check src/finfaithful src/numeric_verifier.py src/xbrl_lookup.py scripts/verify_ground_truth.py examples tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v3_intelligence_and_repair.py
           python scripts/verify_ground_truth.py
 
-      - name: Smoke-Test Zero-API Examples & CLI
+      - name: Smoke-Test Zero-API Examples, Stress Suite & CLI
         run: |
           python examples/01_zero_api_hallucination_guard.py
           python examples/02_byod_table_chunking_and_hybrid_rag.py
+          python examples/03_self_healing_rag_and_sarif_ci.py
+          finfaithful stress-test
           finfaithful benchmark
 
       - name: Run Full VM Execution Test Suite

@@ -54,9 +54,44 @@ _STOPWORDS = frozenset(
 )
 
 
+_FINANCIAL_ALIASES: Dict[str, List[str]] = {
+    "capex": ["capital", "expenditures"],
+    "opex": ["operating", "expenses"],
+    "rd": ["research", "development"],
+    "r&d": ["research", "development"],
+    "ebit": ["operating", "income"],
+    "fcf": ["free", "cash", "flow"],
+    "rev": ["revenue", "net", "sales"],
+    "topline": ["revenue", "net", "sales"],
+    "yoy": ["year", "over", "change"],
+    "gm": ["gross", "margin", "profit"],
+    "eps": ["earnings", "per", "share", "diluted"],
+    "nim": ["net", "interest", "margin"],
+    "cogs": ["cost", "revenue", "goods", "sold"],
+}
+
+_NUMERIC_INTENT_RE = re.compile(
+    r"\b(how much|what was|what were|compare|growth|margin|revenue|income|cash|debt|bps|%)\b|\$",
+    re.IGNORECASE,
+)
+
+
 def _tokenize(text: str) -> List[str]:
     tokens = _TOKEN_RE.findall((text or "").lower())
     return tokens if tokens else ["__empty__"]
+
+
+def _expand_query_terms(query: str) -> Tuple[str, List[str]]:
+    """Expand common financial shorthand (capex, r&d, ebit, fcf) for recall without extra models."""
+    base_tokens = _tokenize(query)
+    expanded = list(base_tokens)
+    for tok in base_tokens:
+        if tok in _FINANCIAL_ALIASES:
+            expanded.extend(_FINANCIAL_ALIASES[tok])
+    low_q = (query or "").lower()
+    if "r&d" in low_q:
+        expanded.extend(["research", "development"])
+    return " ".join(expanded), expanded
 
 
 def _safe_source_id(name: str, idx: int) -> str:
@@ -74,6 +109,9 @@ class RAGResponse:
     audit_report: AuditReport
     retrieval_latency_ms: float
     engine_backend: str
+    repaired: bool = False
+    repair_attempts: int = 0
+    initial_grade: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -83,6 +121,9 @@ class RAGResponse:
             "audit_report": self.audit_report.to_dict(),
             "retrieval_latency_ms": self.retrieval_latency_ms,
             "engine_backend": self.engine_backend,
+            "repaired": self.repaired,
+            "repair_attempts": self.repair_attempts,
+            "initial_grade": self.initial_grade,
         }
 
 
@@ -95,11 +136,13 @@ class HybridRAGEngine:
         auditor: Optional[AuditEngine] = None,
         llm_fn: Optional[Callable[[str, Sequence[DocumentChunk]], str]] = None,
         rrf_k: int = 60,
+        auto_repair: bool = False,
     ) -> None:
         self.chunks: List[DocumentChunk] = list(chunks)
         self.auditor: AuditEngine = auditor or AuditEngine(require_citations=True)
         self.llm_fn = llm_fn
         self.rrf_k = max(1, int(rrf_k))
+        self.auto_repair = auto_repair
 
         self._bm25: Optional[BM25Okapi] = None
         self._vectorizer: Optional[TfidfVectorizer] = None
@@ -179,7 +222,7 @@ class HybridRAGEngine:
 
         n = len(self.chunks)
         k = min(int(top_k), n)
-        q_tokens = _tokenize(query)
+        expanded_query, q_tokens = _expand_query_terms(query)
 
         bm25_scores = (
             np.asarray(self._bm25.get_scores(q_tokens), dtype=float)
@@ -189,7 +232,7 @@ class HybridRAGEngine:
         bm25_order = np.argsort(-bm25_scores, kind="mergesort")
 
         if self._vectorizer is not None and self._tfidf_matrix is not None:
-            q_vec = self._vectorizer.transform([query])
+            q_vec = self._vectorizer.transform([expanded_query])
             tfidf_scores = cosine_similarity(q_vec, self._tfidf_matrix).ravel()
         else:
             tfidf_scores = np.zeros(n, dtype=float)
@@ -200,6 +243,17 @@ class HybridRAGEngine:
             rrf_scores[idx] += 1.0 / (self.rrf_k + rank)
         for rank, idx in enumerate(tfidf_order, 1):
             rrf_scores[idx] += 1.0 / (self.rrf_k + rank)
+
+        # Period & financial-table structural prior
+        q_periods = {p.upper() for p in re.findall(r"\b(?:20\d{2}|FY\s*20\d{2}|Q[1-4])\b", query, re.IGNORECASE)}
+        numeric_intent = bool(_NUMERIC_INTENT_RE.search(query))
+        for idx, chunk in enumerate(self.chunks):
+            if numeric_intent and chunk.chunk_type == "table":
+                rrf_scores[idx] += 0.0025
+            if q_periods:
+                chunk_p = {p.upper() for p in chunk.periods}
+                if chunk_p & q_periods:
+                    rrf_scores[idx] += 0.002
 
         fused_order = np.argsort(-rrf_scores, kind="mergesort")[:k]
         selected = [self.chunks[int(i)] for i in fused_order]
@@ -212,7 +266,8 @@ class HybridRAGEngine:
         if not contexts:
             return "[INSUFFICIENT_FILING_EVIDENCE] No indexed chunks were available to answer the query."
 
-        q_terms = {t for t in _tokenize(query) if t not in _STOPWORDS and len(t) > 1}
+        _, exp_tokens = _expand_query_terms(query)
+        q_terms = {t for t in exp_tokens if t not in _STOPWORDS and len(t) > 1}
         scored_lines: List[Tuple[int, int, str, DocumentChunk]] = []
 
         for chunk_rank, chunk in enumerate(contexts[:4]):
@@ -288,15 +343,22 @@ class HybridRAGEngine:
         base_url: Optional[str] = None,
         model: Optional[str] = None,
         is_unanswerable: Optional[bool] = None,
+        auto_repair: Optional[bool] = None,
+        max_repair_attempts: int = 1,
     ) -> RAGResponse:
-        """Retrieve relevant table/narrative chunks, synthesize a cited answer, and audit grounding."""
+        """Retrieve relevant table/narrative chunks, synthesize a cited answer, and optionally self-heal failures."""
         retrieved, ret_ms = self.retrieve(query, top_k=top_k)
+        use_repair = self.auto_repair if auto_repair is None else bool(auto_repair)
 
         trap = (
             bool(is_unanswerable)
             if is_unanswerable is not None
             else (self.auditor.enable_trap_heuristics and self.auditor.detect_unanswerable_trap(query))
         )
+
+        resolved_key = api_key or os.getenv("OPENAI_API_KEY")
+        use_model = model or os.getenv("FINFAITHFUL_MODEL") or "gpt-4o-mini"
+        use_base = base_url or os.getenv("OPENAI_BASE_URL") or None
 
         if trap:
             ans = "[INSUFFICIENT_FILING_EVIDENCE] Query requests undisclosed or out-of-scope future/confidential data."
@@ -307,16 +369,12 @@ class HybridRAGEngine:
         elif self.llm_fn is not None:
             ans = self.llm_fn(query, retrieved)
             backend = "custom_llm_fn"
+        elif resolved_key:
+            ans = self._call_openai_compatible(query, retrieved, resolved_key, use_base, use_model)
+            backend = f"openai:{use_model}"
         else:
-            resolved_key = api_key or os.getenv("OPENAI_API_KEY")
-            if resolved_key:
-                use_model = model or os.getenv("FINFAITHFUL_MODEL") or "gpt-4o-mini"
-                use_base = base_url or os.getenv("OPENAI_BASE_URL") or None
-                ans = self._call_openai_compatible(query, retrieved, resolved_key, use_base, use_model)
-                backend = f"openai:{use_model}"
-            else:
-                ans = self._synthesize_extractive(query, retrieved)
-                backend = "offline_extractive"
+            ans = self._synthesize_extractive(query, retrieved)
+            backend = "offline_extractive"
 
         chunk_dicts = [c.to_dict() for c in retrieved]
         report = self.auditor.audit(
@@ -326,6 +384,58 @@ class HybridRAGEngine:
             is_unanswerable=is_unanswerable,
         )
 
+        repaired = False
+        repair_attempts = 0
+        initial_grade: Optional[str] = report.grade
+
+        if use_repair and not report.passed:
+            # First try LLM-guided revision if an active generator is configured
+            for _ in range(max(0, int(max_repair_attempts))):
+                if self.llm_fn is None and not resolved_key:
+                    break
+                repair_attempts += 1
+                critique_prompt = (
+                    f"{query}\n\n"
+                    f"[GUARDRAIL REVISION REQUIRED — PREVIOUS GRADE: {report.grade}]\n"
+                    f"Fix these exact audit violations using ONLY numbers present in context:\n"
+                    f"- Reasons: {'; '.join(report.reasons)}\n"
+                    f"- Ungrounded claims to remove: {report.ungrounded_claims}\n"
+                    f"- Phantom citations to fix: {report.phantom_citations}"
+                )
+                if self.llm_fn is not None:
+                    cand = self.llm_fn(critique_prompt, retrieved)
+                else:
+                    cand = self._call_openai_compatible(critique_prompt, retrieved, resolved_key, use_base, use_model)
+                cand_report = self.auditor.audit(
+                    query=query,
+                    answer=cand,
+                    contexts=chunk_dicts,
+                    is_unanswerable=is_unanswerable,
+                )
+                ans, report = cand, cand_report
+                repaired = True
+                if report.passed:
+                    break
+
+            # Deterministic safety net: never ship an ungrounded leak when auto_repair is enabled
+            if not report.passed:
+                repair_attempts += 1
+                ans = (
+                    "[INSUFFICIENT_FILING_EVIDENCE] Query requires unverified or undisclosed facts."
+                    if report.grade == "ADVERSARIAL_TRAP_MISSED"
+                    else self._synthesize_extractive(query, retrieved)
+                )
+                report = self.auditor.audit(
+                    query=query,
+                    answer=ans,
+                    contexts=chunk_dicts,
+                    is_unanswerable=is_unanswerable,
+                )
+                repaired = True
+                backend = f"{backend}->extractive_repair"
+            else:
+                backend = f"{backend}->repaired"
+
         return RAGResponse(
             query=query,
             answer=ans,
@@ -333,4 +443,7 @@ class HybridRAGEngine:
             audit_report=report,
             retrieval_latency_ms=ret_ms,
             engine_backend=backend,
+            repaired=repaired,
+            repair_attempts=repair_attempts,
+            initial_grade=initial_grade,
         )

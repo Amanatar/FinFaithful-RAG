@@ -108,6 +108,37 @@
         </table>
       </div>
     </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>3. Interactive Zero-API Guardrail Sandbox (Browser Preview of <code>AuditEngine</code>)</h2>
+          <p class="sub" style="margin-top:2px;">Test GAAP parenthetical negatives, million/billion/trillion scaling, basis points (<code>bps</code>), derived deltas, and phantom citations live.</p>
+        </div>
+        <div class="pill-row" id="sandbox-presets">
+          <button class="pill active" data-preset="grounded">GAAP + Derived YoY</button>
+          <button class="pill" data-preset="bps">150 bps + $3.2T Scale</button>
+          <button class="pill" data-preset="leak">Hallucination Leak</button>
+          <button class="pill" data-preset="flip">Sign-Flip Attack</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label class="mono" style="font-size:11px;color:var(--muted);">RETRIEVED CONTEXT CHUNKS</label>
+          <textarea id="sb-ctx" rows="4" style="width:100%;margin:6px 0 12px;padding:10px;border-radius:8px;background:#080a0e;color:var(--text);border:1px solid var(--border);font-family:ui-monospace,monospace;font-size:12px;"></textarea>
+          <label class="mono" style="font-size:11px;color:var(--muted);">LLM DRAFT RESPONSE</label>
+          <textarea id="sb-ans" rows="3" style="width:100%;margin:6px 0 10px;padding:10px;border-radius:8px;background:#080a0e;color:var(--text);border:1px solid var(--border);font-family:ui-monospace,monospace;font-size:12px;"></textarea>
+          <button id="sb-run" class="btn" type="button">Run Deterministic Guardrail &rarr;</button>
+        </div>
+        <div style="background:#080a0e;border:1px solid var(--border);border-radius:10px;padding:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span class="mono" style="font-size:11px;color:var(--muted);">CLAIM LINEAGE VERDICT</span>
+            <span id="sb-badge" class="mono ok" style="font-weight:700;">GROUNDED</span>
+          </div>
+          <div id="sb-traces" style="font-size:12.5px;"></div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script>
@@ -207,7 +238,103 @@
       renderCategory(btn.dataset.cat);
     });
 
-    window.addEventListener("load", init);
+    const PRESETS = {
+      grounded: {
+        ctx: "[Chunk 1] ACME Operating revenue rose to $48.20 billion in FY 2024 vs $42.10 billion in FY 2023. Restructuring charges were $(1,250) million.",
+        ans: "Revenue reached $48.20 billion (+14.49% YoY) with -$1,250 million restructuring [Chunk 1]."
+      },
+      bps: {
+        ctx: "[Chunk 1] CoA net interest margin improved 1.50%. Valuation surpassed $3,200 billion.",
+        ans: "Margin widened 150 bps with capitalization over $3.20 trillion [Chunk 1]."
+      },
+      leak: {
+        ctx: "[Chunk 1] Services net sales reached $123,301 million in FY 2026.",
+        ans: "Services net sales were $96,169 million [Chunk 1] and debt fell to zero [Chunk 99]."
+      },
+      flip: {
+        ctx: "[Chunk 1] Net loss for the fiscal year was $(1,250) million.",
+        ans: "Company posted a net profit of +$1,250 million [Chunk 1]."
+      }
+    };
+
+    function parseNums(text) {
+      const norm = text
+        .replace(/\$\(\s*([\d,.]+)\s*(million|billion|trillion|M|B|T|%|bps)?\s*\)/gi, (_, n, u) => `-${n}${u ? " " + u : ""}`)
+        .replace(/\(\s*(\$?[\d,.]+)\s*(million|billion|trillion|M|B|T|%|bps)?\s*\)/gi, (_, n, u) => `-${n}${u ? " " + u : ""}`);
+      const out = [];
+      const re = /([+-]?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(%|bps|trillion|billion|million|thousand)|([TBMK]))?/gi;
+      let m;
+      while ((m = re.exec(norm)) !== null) {
+        const rawNum = m[1];
+        const cleanNum = rawNum.replace(/[$,]/g, "");
+        const val = parseFloat(cleanNum);
+        const unit = (m[2] || m[3] || "").toLowerCase();
+        if (!Number.isFinite(val)) continue;
+        if (!rawNum.includes("$") && !unit && /^\d+$/.test(cleanNum) && val >= 2015 && val <= 2035) continue;
+        const vars = [val];
+        if (unit === "billion" || unit === "b") { vars.push(val * 1000, val * 1e9); }
+        else if (unit === "million" || unit === "m") { vars.push(val / 1000, val * 1e6); }
+        else if (unit === "trillion" || unit === "t") { vars.push(val * 1000, val * 1e6, val * 1e12); }
+        else if (unit === "bps") { vars.push(val / 100); }
+        out.push({ raw: `${rawNum} ${unit}`.trim(), val, unit, vars });
+      }
+      return out;
+    }
+
+    function runSandbox() {
+      const ctx = document.getElementById("sb-ctx").value || "";
+      const ans = document.getElementById("sb-ans").value || "";
+      const scrubbed = ans.replace(/\[[^\]]+\]/g, " ");
+      const ctxNums = parseNums(ctx.replace(/\[[^\]]+\]/g, " "));
+      const pool = [];
+      ctxNums.forEach((c) => { pool.push(...c.vars); if (Math.abs(c.val) >= 100) pool.push(c.val / 1000); });
+      for (let i = 0; i < Math.min(ctxNums.length, 15); i++) {
+        for (let j = 0; j < Math.min(ctxNums.length, 15); j++) {
+          if (i === j) continue;
+          const a = ctxNums[i].val, b = ctxNums[j].val;
+          pool.push(a - b);
+          if (Math.abs(b) > 1e-6) pool.push(((a - b) / Math.abs(b)) * 100, (a / b) * 100);
+        }
+      }
+      const claims = parseNums(scrubbed);
+      const ctxIds = [...ctx.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].toLowerCase());
+      const ansCits = [...ans.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]);
+      const phantoms = ansCits.filter((c) => !ctxIds.includes(c.toLowerCase()));
+      let leaks = 0;
+      const rows = claims.map((c) => {
+        const hit = c.vars.some((v) => pool.some((p) => {
+          const tol = Math.max(Math.abs(v) >= 1 && Math.abs(p) >= 1 ? 0.06 : 0.005, 0.02 * Math.max(Math.abs(v), Math.abs(p)));
+          return Math.abs(v - p) <= tol || (v < 0 && Math.abs(Math.abs(v) - Math.abs(p)) <= tol);
+        }));
+        if (!hit) leaks++;
+        return `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);"><span class="mono">${c.raw}</span><span class="mono ${hit ? 'ok' : 'bad'}">${hit ? 'GROUNDED' : 'UNGROUNDED LEAK'}</span></div>`;
+      }).join("");
+      const badge = document.getElementById("sb-badge");
+      const grade = leaks > 0 ? "UNGROUNDED_NUMERIC_LEAK" : (phantoms.length ? "PHANTOM_CITATION" : "GROUNDED");
+      badge.textContent = grade;
+      badge.className = "mono " + (grade === "GROUNDED" ? "ok" : "bad");
+      const citNote = phantoms.length ? `<div class="mono bad" style="margin-top:8px;">Phantom citations: ${phantoms.map((p) => "[" + p + "]").join(", ")}</div>` : "";
+      document.getElementById("sb-traces").innerHTML = (rows || '<span class="muted">No numeric claims found.</span>') + citNote;
+    }
+
+    document.getElementById("sandbox-presets").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-preset]");
+      if (!btn) return;
+      document.querySelectorAll("#sandbox-presets .pill").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      const p = PRESETS[btn.dataset.preset];
+      document.getElementById("sb-ctx").value = p.ctx;
+      document.getElementById("sb-ans").value = p.ans;
+      runSandbox();
+    });
+    document.getElementById("sb-run").addEventListener("click", runSandbox);
+
+    window.addEventListener("load", () => {
+      document.getElementById("sb-ctx").value = PRESETS.grounded.ctx;
+      document.getElementById("sb-ans").value = PRESETS.grounded.ans;
+      runSandbox();
+      init();
+    });
   </script>
 </body>
 </html>

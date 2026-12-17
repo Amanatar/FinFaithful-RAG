@@ -12,6 +12,8 @@ from finfaithful import __version__
 from finfaithful.auditor import AuditEngine
 from finfaithful.chunker import TableAwareChunker
 from finfaithful.rag import HybridRAGEngine
+from finfaithful.reporters import render_html_report, summary_to_markdown, summary_to_sarif
+from finfaithful.stress import run_stress_suite
 
 
 def _default_summary_path() -> pathlib.Path:
@@ -33,6 +35,8 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         contexts=args.context,
         is_unanswerable=True if args.unanswerable else None,
     )
+    if getattr(args, "html_out", None):
+        pathlib.Path(args.html_out).write_text(render_html_report(report), encoding="utf-8")
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
@@ -44,6 +48,9 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         )
         if report.valid_citations or report.phantom_citations:
             print(f"  valid_citations={report.valid_citations} phantom_citations={report.phantom_citations}")
+        for trace in report.claim_traces[:8]:
+            t_tag = "OK" if trace.grounded else "LEAK"
+            print(f"  claim[{t_tag}]: {trace.claim} ({trace.match_type}) -> {trace.derivation}")
         for reason in report.reasons:
             print(f"  reason: {reason}")
     return 0 if (report.passed or not args.strict) else 1
@@ -60,8 +67,16 @@ def _cmd_audit_jsonl(args: argparse.Namespace) -> int:
         enable_trap_heuristics=not args.disable_trap_heuristics,
     )
     summary = engine.audit_jsonl(path)
-    if args.json:
+    if getattr(args, "html_out", None):
+        pathlib.Path(args.html_out).write_text(render_html_report(summary), encoding="utf-8")
+
+    fmt = "json" if args.json else getattr(args, "format", "text")
+    if fmt == "json":
         print(json.dumps(summary.to_dict(), indent=2))
+    elif fmt == "sarif":
+        print(json.dumps(summary_to_sarif(summary, source_uri=path.name, version=__version__), indent=2))
+    elif fmt == "markdown":
+        print(summary_to_markdown(summary))
     else:
         trap_str = (
             f"{summary.abstention_accuracy_on_traps_pct:.1f}%"
@@ -112,7 +127,12 @@ def _cmd_ask(args: argparse.Namespace) -> int:
         target,
         auditor=AuditEngine(require_citations=not args.no_require_citations),
     )
-    resp = engine.answer(query=args.query, top_k=args.top_k, model=args.model)
+    resp = engine.answer(
+        query=args.query,
+        top_k=args.top_k,
+        model=args.model,
+        auto_repair=args.auto_repair,
+    )
     if args.json:
         print(json.dumps(resp.to_dict(), indent=2))
     else:
@@ -152,6 +172,22 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_stress_test(args: argparse.Namespace) -> int:
+    res = run_stress_suite()
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(
+            f"FinFaithful Adversarial Financial Stress Suite: "
+            f"{res['passed_cases']}/{res['total_cases']} passed ({res['pass_rate_pct']:.1f}%) "
+            f"in {res['total_latency_ms']:.2f}ms"
+        )
+        for idx, c in enumerate(res["cases"], 1):
+            tag = "PASS" if c["passed_assertion"] else "FAIL"
+            print(f"  {idx:>2}. [{tag}] ({c['category']:<10}) {c['name']:<34} | {c['grade']} | {c['note']}")
+    return 0 if res["passed_cases"] == res["total_cases"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="finfaithful",
@@ -170,6 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--unanswerable", action="store_true", help="Treat query as known adversarial trap.")
     p_audit.add_argument("--disable-trap-heuristics", action="store_true", help="Disable regex trap heuristics.")
     p_audit.add_argument("--strict", action="store_true", help="Exit with code 1 if audit fails.")
+    p_audit.add_argument("--html-out", default=None, help="Optional path to save standalone HTML trace report.")
     p_audit.add_argument("--json", action="store_true", help="Emit structured JSON output.")
     p_audit.set_defaults(func=_cmd_audit)
 
@@ -180,7 +217,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_jsonl.add_argument("--require-citations", action="store_true", help="Require verifiable inline citations.")
     p_jsonl.add_argument("--disable-trap-heuristics", action="store_true", help="Disable regex trap heuristics.")
     p_jsonl.add_argument("--strict", action="store_true", help="Exit 1 when any record fails audit.")
-    p_jsonl.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+    p_jsonl.add_argument(
+        "--format",
+        default="text",
+        choices=["text", "json", "sarif", "markdown"],
+        help="Output format (supports SARIF v2.1.0 for GitHub Code Scanning & PR Markdown).",
+    )
+    p_jsonl.add_argument("--html-out", default=None, help="Optional path to write standalone HTML audit report.")
+    p_jsonl.add_argument("--json", action="store_true", help="Shortcut for --format json.")
     p_jsonl.set_defaults(func=_cmd_audit_jsonl)
 
     # chunk
@@ -200,6 +244,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--top-k", type=int, default=5, help="Number of chunks to retrieve.")
     p_ask.add_argument("--model", default=None, help="Optional OpenAI-compatible model name.")
     p_ask.add_argument("--no-require-citations", action="store_true", help="Allow uncited answers.")
+    p_ask.add_argument("--auto-repair", action="store_true", help="Automatically heal ungrounded responses before returning.")
     p_ask.add_argument("--strict", action="store_true", help="Exit 1 if audit fails.")
     p_ask.add_argument("--json", action="store_true", help="Emit structured JSON output.")
     p_ask.set_defaults(func=_cmd_ask)
@@ -209,6 +254,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--summary", default=None, help="Optional path to summary_metrics.json.")
     p_bench.add_argument("--json", action="store_true", help="Emit raw summary JSON.")
     p_bench.set_defaults(func=_cmd_benchmark)
+
+    # stress-test
+    p_stress = sub.add_parser("stress-test", help="Run 12 deterministic adversarial GAAP/scale/repair tests offline.")
+    p_stress.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+    p_stress.set_defaults(func=_cmd_stress_test)
 
     return parser
 

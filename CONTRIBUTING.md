@@ -25,14 +25,16 @@ All PRs must pass lint, benchmark parity verification, runnable examples, and th
 
 ```bash
 # 1. Code style and lint checks
-ruff check src/finfaithful src/numeric_verifier.py src/xbrl_lookup.py scripts/verify_ground_truth.py examples tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py
+ruff check src/finfaithful src/numeric_verifier.py src/xbrl_lookup.py scripts/verify_ground_truth.py examples tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v3_intelligence_and_repair.py
 
 # 2. Verify 480-run JSONL ground truth matches RESULTS.md and README.md
 python scripts/verify_ground_truth.py
 
-# 3. Smoke-test zero-API examples
+# 3. Smoke-test zero-API examples & deterministic stress suite
 python examples/01_zero_api_hallucination_guard.py
 python examples/02_byod_table_chunking_and_hybrid_rag.py
+python examples/03_self_healing_rag_and_sarif_ci.py
+finfaithful stress-test
 
 # 4. Run full unit & execution test suite
 python -m pytest -v

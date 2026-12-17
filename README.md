@@ -56,7 +56,7 @@ bad = auditor.audit(
 assert not bad.passed  # grade == "UNGROUNDED_NUMERIC_LEAK", phantom_citations == ["[Chunk 99]"]
 ```
 
-### 3. Preserve Table Headers + Run Audited BYOD Hybrid RRF Q&A
+### 3. Self-Healing Hybrid RRF Q&A + Table Preservation
 
 ```python
 from finfaithful import HybridRAGEngine, TableAwareChunker
@@ -67,36 +67,43 @@ engine = HybridRAGEngine.from_documents(
     chunker=chunker,
 )
 
-# Runs offline via BM25 + TF-IDF RRF (or connects to OpenAI/Groq/vLLM when OPENAI_API_KEY is set)
-res = engine.answer("What were R&D expense and Net Income in FY2024?")
-print(res.audit_report.grade, res.audit_report.valid_citations)
-print(res.answer)
+# Financial alias expansion (`capex`, `r&d`, `ebit`, `fcf`), offline BM25+TF-IDF RRF,
+# and optional self-healing loop (`auto_repair=True`) that repairs leaks/phantom citations.
+res = engine.answer("What were capex and Net Income in FY2024?", auto_repair=True)
+print(res.audit_report.grade, res.repaired, res.audit_report.valid_citations)
+for trace in res.audit_report.claim_traces:
+    print(trace.claim, trace.match_type, trace.source_chunk_id, trace.derivation)
 ```
 
-### 4. Gate LLM Pipelines in CI/CD via CLI (`finfaithful`)
+### 4. Gate LLM Pipelines in CI/CD (SARIF v2.1.0, PR Markdown, HTML & Stress Suite)
 
 ```bash
-# Audit a JSONL eval log and fail CI (exit 1) on ungrounded leaks, phantom citations, or missed traps
-finfaithful audit-jsonl eval_outputs.jsonl --require-citations --strict
+# Run the built-in 12-case deterministic adversarial financial stress suite (<35 ms offline)
+finfaithful stress-test
 
-# Audit a single output offline
-finfaithful audit --query "What was cash?" --answer "Cash was $11.4B [Chunk 1]." --context "Cash: $11,400 million."
+# Audit a JSONL eval log -> emit GitHub Code Scanning SARIF v2.1.0 or PR Markdown + HTML trace
+finfaithful audit-jsonl eval_outputs.jsonl --require-citations --format sarif --html-out trace.html --strict
+finfaithful audit-jsonl eval_outputs.jsonl --require-citations --format markdown
+
+# Audit a single output offline with claim-by-claim provenance trace
+finfaithful audit --query "Net margin?" --answer "Margin expanded 150 bps [Chunk 1]." --context "Net interest margin improved 1.50%."
 
 # Chunk HTML, Markdown, or CSV schedules while replicating headers across every table fragment
 finfaithful chunk path/to/income_statement.md --max-rows 8 --json
 
-# Ask questions directly against any local folder of filings/notes
-finfaithful ask ./my_filings --query "Compare Operating Income in FY2024 vs FY2023"
+# Ask questions directly against any local folder of filings/notes (with auto-repair)
+finfaithful ask ./my_filings --query "Compare Operating Income in FY2024 vs FY2023" --auto-repair
 
 # Print the 480-run SEC Form 10-K benchmark scorecard
 finfaithful benchmark
 ```
 
-Run the self-contained examples locally anytime:
+Run all three self-contained zero-API examples locally anytime:
 
 ```bash
 python examples/01_zero_api_hallucination_guard.py
 python examples/02_byod_table_chunking_and_hybrid_rag.py
+python examples/03_self_healing_rag_and_sarif_ci.py
 ```
 
 ---
@@ -127,10 +134,12 @@ Retrieval HitRate@5 Progression (Categories A–C, 90 Questions):
 
 ```text
   src/finfaithful/                (Installable Zero-API SDK + CLI)
-   ├── auditor.py     ──► AuditEngine: GAAP negatives, scale equivalence, citations, traps (<1 ms)
+   ├── auditor.py     ──► AuditEngine + ClaimAudit lineage: GAAP negatives, bps/scales, cross-chunk deltas (<1 ms)
    ├── chunker.py     ──► TableAwareChunker: Markdown/HTML/CSV header-replicated table splitting
-   ├── rag.py         ──► HybridRAGEngine: BM25 + TF-IDF RRF retrieval + audited synthesis
-   └── cli.py         ──► `finfaithful` CLI (`audit`, `audit-jsonl`, `chunk`, `ask`, `benchmark`)
+   ├── rag.py         ──► HybridRAGEngine: financial alias RRF retrieval + self-healing auto-repair loop
+   ├── reporters.py   ──► SARIF v2.1.0, GitHub PR Markdown & standalone HTML lineage trace reports
+   ├── stress.py      ──► Deterministic 12-case adversarial GAAP, scale, bps & repair benchmark suite
+   └── cli.py         ──► `finfaithful` CLI (`audit`, `audit-jsonl`, `chunk`, `ask`, `benchmark`, `stress-test`)
 
   Full 480-Run SEC 10-K Benchmark Pipeline (AAPL, MSFT, NVDA, JPM, GOOGL):
    SEC EDGAR Filings ─► sec_parser ─► FAISS + BM25 ─► RRF (k=60) + Ticker Quota ─► Cross-Encoder

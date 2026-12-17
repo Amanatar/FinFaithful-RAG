@@ -9,7 +9,12 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Union
 
-from numeric_verifier import verify_numeric_grounding
+from numeric_verifier import (
+    _matches_pool,
+    build_context_numeric_pool,
+    extract_numeric_claims,
+    verify_numeric_grounding,
+)
 
 ContextItem = Union[str, Dict[str, Any]]
 
@@ -41,6 +46,34 @@ _ABSTENTION_MARKERS = (
 )
 
 
+MatchType = Literal[
+    "exact",
+    "gaap_negative",
+    "scale_equivalent",
+    "basis_points",
+    "derived_yoy_or_ratio",
+    "cross_chunk_delta",
+    "ungrounded",
+]
+
+
+@dataclass
+class ClaimAudit:
+    """Lineage and mathematical proof for a single numeric claim inside an LLM response."""
+
+    claim: str
+    value: float
+    unit: str
+    grounded: bool
+    match_type: MatchType
+    source_chunk_id: Optional[str] = None
+    source_excerpt: Optional[str] = None
+    derivation: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
 @dataclass
 class AuditReport:
     """Structured audit report produced in sub-millisecond time with zero LLM calls."""
@@ -60,6 +93,7 @@ class AuditReport:
     trap_detected: bool = False
     reasons: List[str] = field(default_factory=list)
     latency_ms: float = 0.0
+    claim_traces: List[ClaimAudit] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -194,10 +228,181 @@ class AuditEngine:
         rel_tol: float = 0.02,
         require_citations: bool = False,
         enable_trap_heuristics: bool = True,
+        allow_cross_chunk_deltas: bool = True,
     ) -> None:
         self.rel_tol = rel_tol
         self.require_citations = require_citations
         self.enable_trap_heuristics = enable_trap_heuristics
+        self.allow_cross_chunk_deltas = allow_cross_chunk_deltas
+
+    @staticmethod
+    def _excerpt_around(text: str, needle: str, width: int = 120) -> str:
+        clean = re.sub(r"\s+", " ", text or "").strip()
+        pos = clean.lower().find(needle.lower()) if needle else -1
+        if pos < 0:
+            return clean[:width] + ("..." if len(clean) > width else "")
+        start = max(0, pos - width // 3)
+        end = min(len(clean), pos + len(needle) + (2 * width) // 3)
+        snippet = clean[start:end]
+        return ("..." if start > 0 else "") + snippet + ("..." if end < len(clean) else "")
+
+    def _trace_claim_provenance(
+        self,
+        answer: str,
+        chunks: Sequence[Dict[str, Any]],
+    ) -> List[ClaimAudit]:
+        """Attribute every extracted numeric claim to its exact source chunk, unit scale, or formula."""
+        if self.is_abstention_response(answer):
+            return []
+        ans_claims = extract_numeric_claims(answer or "", min_abs_value=0.01)
+        if not ans_claims:
+            return []
+
+        per_chunk_claims: List[tuple[str, str, List[Dict[str, Any]], List[float]]] = []
+        for c in chunks:
+            gcid = str(c.get("global_chunk_id") or f"Chunk {c.get('chunk_id', '?')}")
+            txt = str(c.get("text") or "")
+            c_claims = extract_numeric_claims(txt, min_abs_value=0.0)
+            c_pool = build_context_numeric_pool([c], include_pairwise_derived=True)
+            per_chunk_claims.append((gcid, txt, c_claims, c_pool))
+
+        traces: List[ClaimAudit] = []
+        for ac in ans_claims:
+            raw = ac["raw"]
+            val = float(ac["value"])
+            unit = str(ac["unit"])
+            is_currency = bool(ac.get("is_currency"))
+            is_rate = bool(ac.get("is_rate"))
+            variants = list(ac["variants"])
+            trace: Optional[ClaimAudit] = None
+
+            # 1. Exact, GAAP negative, basis-point, scale-equivalent, or single-chunk derived match
+            for gcid, txt, c_claims, c_pool in per_chunk_claims:
+                for cc in c_claims:
+                    c_val = float(cc["value"])
+                    c_unit = str(cc["unit"])
+                    tol = max(0.06 if (abs(val) >= 1.0 and abs(c_val) >= 1.0) else 0.005, self.rel_tol * max(abs(val), abs(c_val)))
+                    if abs(val - c_val) <= tol or (val < 0 and abs(abs(val) - abs(c_val)) <= tol):
+                        raw_num_token = cc["raw"].split()[0].lstrip("-$")
+                        is_gaap = val < 0 and f"({raw_num_token}" in txt.replace("$", "")
+                        mtype: MatchType = "gaap_negative" if is_gaap else "exact"
+                        trace = ClaimAudit(
+                            claim=raw,
+                            value=val,
+                            unit=unit,
+                            grounded=True,
+                            match_type=mtype,
+                            source_chunk_id=gcid,
+                            source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
+                            derivation="GAAP parenthetical negative sign conversion" if is_gaap else "Direct literal match",
+                        )
+                        break
+
+                    # Basis point <-> percent two-way conversion (`150 bps <-> 1.50%`)
+                    if unit in ("bps", "basis point", "basis points") and c_unit in ("%", "percent", "percentage"):
+                        if abs((val / 100.0) - c_val) <= max(0.02, self.rel_tol * abs(c_val)):
+                            trace = ClaimAudit(
+                                claim=raw,
+                                value=val,
+                                unit=unit,
+                                grounded=True,
+                                match_type="basis_points",
+                                source_chunk_id=gcid,
+                                source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
+                                derivation=f"{raw} = {val / 100.0:.2f}% (vs {cc['raw']})",
+                            )
+                            break
+                    if unit in ("%", "percent", "percentage") and c_unit in ("bps", "basis point", "basis points"):
+                        if abs((val * 100.0) - c_val) <= max(1.0, self.rel_tol * abs(c_val)):
+                            trace = ClaimAudit(
+                                claim=raw,
+                                value=val,
+                                unit=unit,
+                                grounded=True,
+                                match_type="basis_points",
+                                source_chunk_id=gcid,
+                                source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
+                                derivation=f"{raw} = {val * 100.0:.0f} bps (vs {cc['raw']})",
+                            )
+                            break
+
+                    # Scale conversions (e.g. $48.20B <-> $48,200M or $3.2T <-> $3,200B)
+                    if _matches_pool(variants, cc["variants"], rel_tol=self.rel_tol) or (
+                        abs(c_val) >= 100.0 and _matches_pool(variants, [c_val / 1000.0], rel_tol=self.rel_tol)
+                    ):
+                        trace = ClaimAudit(
+                            claim=raw,
+                            value=val,
+                            unit=unit,
+                            grounded=True,
+                            match_type="scale_equivalent",
+                            source_chunk_id=gcid,
+                            source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
+                            derivation=f"Scale normalized: {raw} ~= {cc['raw']}",
+                        )
+                        break
+
+                if trace is not None:
+                    break
+
+                # Single-chunk derived YoY/delta/ratio check (do not use ratios to pass fabricated currency numbers)
+                if not is_currency and _matches_pool(variants, c_pool, rel_tol=self.rel_tol):
+                    trace = ClaimAudit(
+                        claim=raw,
+                        value=val,
+                        unit=unit,
+                        grounded=True,
+                        match_type="derived_yoy_or_ratio",
+                        source_chunk_id=gcid,
+                        source_excerpt=self._excerpt_around(txt, ""),
+                        derivation=f"Derived delta / ratio inside {gcid}",
+                    )
+                    break
+
+            # 2. Cross-chunk comparative delta / relative % change within compatible unit domains
+            if trace is None and self.allow_cross_chunk_deltas and len(per_chunk_claims) >= 2:
+                anchor_vals: List[tuple[str, bool, float]] = []
+                for gcid, _, c_claims, _ in per_chunk_claims[:5]:
+                    for cc in c_claims[:12]:
+                        anchor_vals.append((gcid, bool(cc.get("is_rate")), float(cc["value"])))
+                for i in range(len(anchor_vals)):
+                    if trace is not None:
+                        break
+                    cid_a, rate_a, va = anchor_vals[i]
+                    for j in range(len(anchor_vals)):
+                        cid_b, rate_b, vb = anchor_vals[j]
+                        if cid_a == cid_b or rate_a != rate_b or (is_rate != rate_a and is_currency):
+                            continue
+                        candidates = [("diff", va - vb)]
+                        if not is_currency and abs(vb) > 1e-6:
+                            candidates.append(("pct_diff", ((va - vb) / abs(vb)) * 100.0))
+                        for kind, cand in candidates:
+                            if _matches_pool(variants, [cand], rel_tol=self.rel_tol):
+                                expr = f"{va} - {vb}" if kind == "diff" else f"({va} - {vb}) / {abs(vb)} * 100"
+                                trace = ClaimAudit(
+                                    claim=raw,
+                                    value=val,
+                                    unit=unit,
+                                    grounded=True,
+                                    match_type="cross_chunk_delta",
+                                    source_chunk_id=f"{cid_a} + {cid_b}",
+                                    derivation=f"Comparative cross-chunk {expr} = {cand:.2f}",
+                                )
+                                break
+                        if trace is not None:
+                            break
+
+            if trace is None:
+                trace = ClaimAudit(
+                    claim=raw,
+                    value=val,
+                    unit=unit,
+                    grounded=False,
+                    match_type="ungrounded",
+                    derivation="Not present or derivable from retrieved evidence",
+                )
+            traces.append(trace)
+        return traces
 
     @staticmethod
     def is_abstention_response(answer: str) -> bool:
@@ -228,6 +433,19 @@ class AuditEngine:
         reasons: List[str] = []
         valid_cits, phantom_cits = _audit_generic_citations(answer, chunks)
         num_res = verify_numeric_grounding(answer, chunks, rel_tol=self.rel_tol)
+        claim_traces = self._trace_claim_provenance(answer, chunks)
+
+        # Harmonize trace provenance (adds two-way bps <-> % and safe cross-chunk deltas)
+        if claim_traces and not num_res["is_grounded"]:
+            grounded_list = [t.claim for t in claim_traces if t.grounded]
+            ungrounded_list = [t.claim for t in claim_traces if not t.grounded]
+            num_res = {
+                "is_grounded": len(ungrounded_list) == 0,
+                "total_claims": len(claim_traces),
+                "grounded_claims": grounded_list,
+                "ungrounded_claims": ungrounded_list,
+                "leak_ratio": round(len(ungrounded_list) / len(claim_traces), 4),
+            }
 
         is_num_ok = bool(num_res["is_grounded"])
         if trap and not abstained:
@@ -266,6 +484,7 @@ class AuditEngine:
             trap_detected=trap,
             reasons=reasons,
             latency_ms=elapsed_ms,
+            claim_traces=claim_traces,
         )
 
     def audit_batch(self, records: Iterable[Dict[str, Any]]) -> BatchAuditSummary:

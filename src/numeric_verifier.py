@@ -11,12 +11,11 @@ import re
 from typing import Any, Dict, List, Optional
 
 
-# Matches currency/percent/decimal numbers like $254,098, 123.3, 14.5%, -3.2%
+# Matches currency/percent/decimal/bps numbers like $254,098, 123.3, 14.5%, 150 bps, $3.2T
 _NUM_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_])"
-    r"([+-]?\$?\d{1,3}(?:,\d{3})*(?:\.\d+)?|\$?\d+(?:\.\d+)?)"
-    r"\s*(%|percent|percentage|million|billion|thousand|M|B|K)?\b",
-    re.IGNORECASE,
+    r"([+-]?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    r"(?:\s*(%|(?i:bps|basis\s+points?|percent|percentage|trillion|billion|million|thousand)\b)|([TBMK])(?![A-Za-z0-9_-]))?"
 )
 
 # Ignore citation metadata tokens and year identifiers before numeric auditing
@@ -33,23 +32,37 @@ def _to_float_variants(raw_num: str, unit: str = "") -> List[float]:
     except ValueError:
         return []
 
-    u = (unit or "").strip().lower()
+    u = re.sub(r"\s+", " ", (unit or "").strip().lower())
     variants = [val]
-    if u in ("billion", "b"):
-        variants.append(val * 1000.0)  # billion -> million scale commonly used in 10-K tables
+    if u in ("trillion", "t"):
+        variants.append(val * 1000.0)   # trillion -> billion
+        variants.append(val * 1e6)      # trillion -> million
+        variants.append(val * 1e12)
+    elif u in ("billion", "b"):
+        variants.append(val * 1000.0)   # billion -> million scale commonly used in 10-K tables
         variants.append(val * 1e9)
     elif u in ("million", "m"):
-        variants.append(val / 1000.0)  # million -> billion display equivalent
+        variants.append(val / 1000.0)   # million -> billion display equivalent
         variants.append(val * 1e6)
     elif u in ("thousand", "k"):
         variants.append(val / 1000.0)
         variants.append(val * 1e3)
+    elif u in ("bps", "basis point", "basis points"):
+        variants.append(val / 100.0)    # 150 bps -> 1.50% (rate-only)
     return variants
 
 
 # Converts GAAP parenthetical accounting negatives like ($1,234), $(1,234), (4.2%)
-_PAREN_NEG_DOLLAR = re.compile(r"\$\(\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(%|percent|percentage|million|billion|thousand|M|B|K)?\s*\)", re.IGNORECASE)
-_PAREN_NEG_INNER = re.compile(r"\(\s*(\$?\d{1,3}(?:,\d{3})*(?:\.\d+)?|\$?\d+(?:\.\d+)?)\s*(%|percent|percentage|million|billion|thousand|M|B|K)?\s*\)", re.IGNORECASE)
+_PAREN_NEG_DOLLAR = re.compile(
+    r"\$\(\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
+    r"(%|bps|basis\s+points?|percent|percentage|trillion|billion|million|thousand|T|B|M|K)?\s*\)",
+    re.IGNORECASE,
+)
+_PAREN_NEG_INNER = re.compile(
+    r"\(\s*(\$?\d{1,3}(?:,\d{3})*(?:\.\d+)?|\$?\d+(?:\.\d+)?)\s*"
+    r"(%|bps|basis\s+points?|percent|percentage|trillion|billion|million|thousand|T|B|M|K)?\s*\)",
+    re.IGNORECASE,
+)
 
 
 def _normalize_accounting_negatives(text: str) -> str:
@@ -80,7 +93,7 @@ def extract_numeric_claims(text: str, min_abs_value: float = 0.0) -> List[Dict[s
     claims: List[Dict[str, Any]] = []
     for match in _NUM_PATTERN.finditer(scrubbed):
         raw_num = match.group(1)
-        unit = match.group(2) or ""
+        unit = match.group(2) or match.group(3) or ""
         cleaned = re.sub(r"[\$,]", "", raw_num)
         try:
             base_val = float(cleaned)
@@ -104,6 +117,8 @@ def extract_numeric_claims(text: str, min_abs_value: float = 0.0) -> List[Dict[s
                 "raw": f"{raw_num} {unit}".strip(),
                 "value": base_val,
                 "unit": unit.lower(),
+                "is_currency": ("$" in raw_num) or unit.lower() in ("trillion", "billion", "million", "thousand", "t", "b", "m", "k"),
+                "is_rate": unit.lower() in ("%", "bps", "basis point", "basis points", "percent", "percentage"),
                 "variants": _to_float_variants(raw_num, unit),
             }
         )
@@ -114,32 +129,34 @@ def build_context_numeric_pool(retrieved_chunks: List[Dict[str, Any]], include_p
     """
     Collects numeric magnitudes grounded in retrieved chunks, including million<->billion
     display conversions (e.g. 254,098 in $ millions <-> 254.1 in $ billions) and
-    first-order pairwise differences / YoY % deltas within individual chunks.
+    unit-compatible first-order pairwise differences / YoY % deltas within individual chunks.
     """
     pool: List[float] = []
     for chunk in retrieved_chunks:
         text = str(chunk.get("text", ""))
         chunk_claims = extract_numeric_claims(text, min_abs_value=0.0)
-        chunk_vals: List[float] = []
+        rate_vals: List[float] = []
+        scalar_vals: List[float] = []
         for c in chunk_claims:
             pool.extend(c["variants"])
-            chunk_vals.append(c["value"])
-            # Support 10-K table convention: values tabulated in $ millions (>= 100)
-            # are frequently summarized in $ billions (/ 1000.0) in prose.
-            if abs(c["value"]) >= 100.0:
+            if abs(c["value"]) >= 100.0 and not c.get("is_rate"):
                 pool.append(c["value"] / 1000.0)
+            if c.get("is_rate"):
+                rate_vals.append(float(c["value"]))
+            else:
+                scalar_vals.append(float(c["value"]))
 
-        if include_pairwise_derived and len(chunk_vals) >= 2:
-            bounded = chunk_vals[:25]
-            for i in range(len(bounded)):
-                for j in range(len(bounded)):
-                    if i == j:
-                        continue
-                    a, b = bounded[i], bounded[j]
-                    pool.append(a - b)
-                    if abs(b) > 1e-6:
-                        pool.append(((a - b) / abs(b)) * 100.0)
-                        pool.append((a / b) * 100.0)
+        if include_pairwise_derived:
+            for group in (scalar_vals[:25], rate_vals[:25]):
+                for i in range(len(group)):
+                    for j in range(len(group)):
+                        if i == j:
+                            continue
+                        a, b = group[i], group[j]
+                        pool.append(a - b)
+                        if abs(b) > 1e-6:
+                            pool.append(((a - b) / abs(b)) * 100.0)
+                            pool.append((a / b) * 100.0)
     return pool
 
 
@@ -148,8 +165,13 @@ def _matches_pool(variants: List[float], pool: List[float], rel_tol: float = 0.0
         av = abs(v)
         for p in pool:
             ap = abs(p)
-            # Small absolute rounding buffer applies only on human-scale figures (>= 1.0)
-            abs_buf = 0.06 if (av >= 1.0 and ap >= 1.0) else 0.005
+            # Small absolute rounding buffer applies on human-scale figures without absorbing sub-0.05 floats
+            if av >= 1.0 and ap >= 1.0:
+                abs_buf = 0.06
+            elif min(av, ap) >= 0.05:
+                abs_buf = 0.005
+            else:
+                abs_buf = 0.02 * min(av, ap) + 1e-9
             tol = max(abs_buf, rel_tol * max(av, ap))
             if abs(v - p) <= tol:
                 return True
@@ -189,12 +211,16 @@ def verify_numeric_grounding(
             "leak_ratio": 0.0,
         }
 
-    pool = build_context_numeric_pool(retrieved_chunks)
+    literal_and_diff_pool = build_context_numeric_pool(retrieved_chunks, include_pairwise_derived=False)
+    full_pool = build_context_numeric_pool(retrieved_chunks, include_pairwise_derived=True)
     grounded: List[str] = []
     ungrounded: List[str] = []
 
     for claim in claims:
-        if _matches_pool(claim["variants"], pool, rel_tol=rel_tol):
+        # Dollar/currency amounts must match literal/scaled figures (or scalar differences),
+        # never coincidental percentage ratios `(a - b) / b * 100`.
+        target_pool = literal_and_diff_pool if claim.get("is_currency") else full_pool
+        if _matches_pool(claim["variants"], target_pool, rel_tol=rel_tol):
             grounded.append(claim["raw"])
         else:
             ungrounded.append(claim["raw"])

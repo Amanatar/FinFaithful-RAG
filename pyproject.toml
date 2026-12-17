@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finfaithful-rag"
-version = "2.2.0"
+version = "2.3.0"
 description = "Zero-API Financial RAG Guardrail Auditor, Table-Header-Preserving Chunker, Hybrid RRF Engine & 480-Run SEC 10-K Benchmark"
 readme = "README.md"
 license = { text = "MIT" }
