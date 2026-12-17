@@ -18,6 +18,9 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+*.egg-info/
+build/
+dist/
 
 # Data, Caches & Indexes (SEC EDGAR, Vector Indexes)
 data/*

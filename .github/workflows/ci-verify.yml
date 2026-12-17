@@ -25,14 +25,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install ruff pytest
           pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
-          pip install -e . --no-deps
+          pip install -e . --no-deps --no-build-isolation
 
       - name: Lint and Verify 480-Run Ground Truth
         env:
           PYTHONPATH: "src:."
         run: |
-          ruff check src/numeric_verifier.py src/xbrl_lookup.py scripts/verify_ground_truth.py tests/test_adversarial_parsing_invariants.py
+          ruff check src/finfaithful src/numeric_verifier.py src/xbrl_lookup.py scripts/verify_ground_truth.py examples tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py
           python scripts/verify_ground_truth.py
+
+      - name: Smoke-Test Zero-API Examples & CLI
+        run: |
+          python examples/01_zero_api_hallucination_guard.py
+          python examples/02_byod_table_chunking_and_hybrid_rag.py
+          finfaithful benchmark
 
       - name: Run Full VM Execution Test Suite
         env:
