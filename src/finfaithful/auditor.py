@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Union
 
 from numeric_verifier import (
+    _claims_match,
     _matches_pool,
     build_context_numeric_pool,
     extract_numeric_claims,
@@ -271,36 +272,26 @@ class AuditEngine:
             raw = ac["raw"]
             val = float(ac["value"])
             unit = str(ac["unit"])
+            a_scale = ac.get("scale_factor")
             is_currency = bool(ac.get("is_currency"))
             is_rate = bool(ac.get("is_rate"))
             variants = list(ac["variants"])
             trace: Optional[ClaimAudit] = None
 
-            # 1. Exact, GAAP negative, basis-point, scale-equivalent, or single-chunk derived match
-            for gcid, txt, c_claims, c_pool in per_chunk_claims:
-                for cc in c_claims:
-                    c_val = float(cc["value"])
-                    c_unit = str(cc["unit"])
-                    tol = max(0.06 if (abs(val) >= 1.0 and abs(c_val) >= 1.0) else 0.005, self.rel_tol * max(abs(val), abs(c_val)))
-                    if abs(val - c_val) <= tol or (val < 0 and abs(abs(val) - abs(c_val)) <= tol):
-                        raw_num_token = cc["raw"].split()[0].lstrip("-$")
-                        is_gaap = val < 0 and f"({raw_num_token}" in txt.replace("$", "")
-                        mtype: MatchType = "gaap_negative" if is_gaap else "exact"
-                        trace = ClaimAudit(
-                            claim=raw,
-                            value=val,
-                            unit=unit,
-                            grounded=True,
-                            match_type=mtype,
-                            source_chunk_id=gcid,
-                            source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
-                            derivation="GAAP parenthetical negative sign conversion" if is_gaap else "Direct literal match",
-                        )
-                        break
+            # Pass 1A: Prefer exact same-sign literal, GAAP negative, or basis-point matches across chunks
+            for allow_cross_sign in (False, True):
+                if trace is not None:
+                    break
+                for gcid, txt, c_claims, _ in per_chunk_claims:
+                    for cc in c_claims:
+                        if not _claims_match(ac, cc, rel_tol=self.rel_tol):
+                            continue
+                        c_val = float(cc["value"])
+                        c_unit = str(cc["unit"])
+                        c_scale = cc.get("scale_factor")
+                        c_rate = bool(cc.get("is_rate"))
 
-                    # Basis point <-> percent two-way conversion (`150 bps <-> 1.50%`)
-                    if unit in ("bps", "basis point", "basis points") and c_unit in ("%", "percent", "percentage"):
-                        if abs((val / 100.0) - c_val) <= max(0.02, self.rel_tol * abs(c_val)):
+                        if not allow_cross_sign and unit in ("bps", "basis point", "basis points") and c_unit in ("%", "percent", "percentage"):
                             trace = ClaimAudit(
                                 claim=raw,
                                 value=val,
@@ -312,8 +303,7 @@ class AuditEngine:
                                 derivation=f"{raw} = {val / 100.0:.2f}% (vs {cc['raw']})",
                             )
                             break
-                    if unit in ("%", "percent", "percentage") and c_unit in ("bps", "basis point", "basis points"):
-                        if abs((val * 100.0) - c_val) <= max(1.0, self.rel_tol * abs(c_val)):
+                        if not allow_cross_sign and unit in ("%", "percent", "percentage") and c_unit in ("bps", "basis point", "basis points"):
                             trace = ClaimAudit(
                                 claim=raw,
                                 value=val,
@@ -326,38 +316,59 @@ class AuditEngine:
                             )
                             break
 
-                    # Scale conversions (e.g. $48.20B <-> $48,200M or $3.2T <-> $3,200B)
-                    if _matches_pool(variants, cc["variants"], rel_tol=self.rel_tol) or (
-                        abs(c_val) >= 100.0 and _matches_pool(variants, [c_val / 1000.0], rel_tol=self.rel_tol)
-                    ):
+                        if is_rate == c_rate and (a_scale == c_scale or a_scale is None or c_scale is None):
+                            tol = max(0.06 if (abs(val) >= 1.0 and abs(c_val) >= 1.0) else 0.005, self.rel_tol * max(abs(val), abs(c_val)))
+                            same_sign = abs(val - c_val) <= tol
+                            cross_sign = allow_cross_sign and val < 0 and abs(abs(val) - abs(c_val)) <= tol
+                            if same_sign or cross_sign:
+                                raw_num_token = cc["raw"].split()[0].lstrip("-$")
+                                is_gaap = val < 0 and f"({raw_num_token}" in txt.replace("$", "")
+                                mtype: MatchType = "gaap_negative" if is_gaap else "exact"
+                                trace = ClaimAudit(
+                                    claim=raw,
+                                    value=val,
+                                    unit=unit,
+                                    grounded=True,
+                                    match_type=mtype,
+                                    source_chunk_id=gcid,
+                                    source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
+                                    derivation="GAAP parenthetical negative sign conversion" if is_gaap else "Direct literal match",
+                                )
+                                break
+                    if trace is not None:
+                        break
+
+            # Pass 1B: Scale conversions ($48.20B <-> $48,200M) or single-chunk derived math
+            if trace is None:
+                for gcid, txt, c_claims, c_pool in per_chunk_claims:
+                    for cc in c_claims:
+                        if _claims_match(ac, cc, rel_tol=self.rel_tol):
+                            trace = ClaimAudit(
+                                claim=raw,
+                                value=val,
+                                unit=unit,
+                                grounded=True,
+                                match_type="scale_equivalent",
+                                source_chunk_id=gcid,
+                                source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
+                                derivation=f"Scale normalized: {raw} ~= {cc['raw']}",
+                            )
+                            break
+                    if trace is not None:
+                        break
+                    cand_vals = [val] if is_rate else variants
+                    if not is_currency and _matches_pool(cand_vals, c_pool, rel_tol=self.rel_tol):
                         trace = ClaimAudit(
                             claim=raw,
                             value=val,
                             unit=unit,
                             grounded=True,
-                            match_type="scale_equivalent",
+                            match_type="derived_yoy_or_ratio",
                             source_chunk_id=gcid,
-                            source_excerpt=self._excerpt_around(txt, cc["raw"].split()[0]),
-                            derivation=f"Scale normalized: {raw} ~= {cc['raw']}",
+                            source_excerpt=self._excerpt_around(txt, ""),
+                            derivation=f"Derived delta / ratio inside {gcid}",
                         )
                         break
-
-                if trace is not None:
-                    break
-
-                # Single-chunk derived YoY/delta/ratio check (do not use ratios to pass fabricated currency numbers)
-                if not is_currency and _matches_pool(variants, c_pool, rel_tol=self.rel_tol):
-                    trace = ClaimAudit(
-                        claim=raw,
-                        value=val,
-                        unit=unit,
-                        grounded=True,
-                        match_type="derived_yoy_or_ratio",
-                        source_chunk_id=gcid,
-                        source_excerpt=self._excerpt_around(txt, ""),
-                        derivation=f"Derived delta / ratio inside {gcid}",
-                    )
-                    break
 
             # 2. Cross-chunk comparative delta / relative % change within compatible unit domains
             if trace is None and self.allow_cross_chunk_deltas and len(per_chunk_claims) >= 2:

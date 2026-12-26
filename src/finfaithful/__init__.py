@@ -7,7 +7,7 @@ from finfaithful.reporters import render_html_report, summary_to_markdown, summa
 from finfaithful.stress import run_stress_suite
 from numeric_verifier import compute_verified_ratio, compute_verified_yoy
 
-__version__ = "2.3.0"
+__version__ = "2.4.0"
 
 __all__ = [
     "AuditEngine",

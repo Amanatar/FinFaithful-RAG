@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import pathlib
 import runpy
@@ -142,3 +143,43 @@ def test_sarif_markdown_html_reporters_and_stress_cli(
     assert "<html" in render_html_report(batch)
 
     runpy.run_path(str(REPO_ROOT / "examples" / "03_self_healing_rag_and_sarif_ci.py"), run_name="__main__")
+
+
+def test_currency_scale_mismatch_blocked_and_unit_equivalence_allowed() -> None:
+    auditor = AuditEngine(rel_tol=0.02, require_citations=True)
+    ctx = [{"chunk_id": "1", "text": "Capital expenditure totaled $1,577 million in FY24."}]
+
+    equiv = auditor.audit(
+        query="What was FY24 capital expenditure?",
+        answer="Capital expenditure was $1.577 billion in FY24 [Chunk 1].",
+        contexts=ctx,
+    )
+    assert equiv.passed and equiv.grade == "GROUNDED"
+
+    mismatch = auditor.audit(
+        query="What was FY24 capital expenditure?",
+        answer="Capital expenditure was $1,577 billion in FY24 [Chunk 1].",
+        contexts=ctx,
+    )
+    assert not mismatch.passed and mismatch.grade == "UNGROUNDED_NUMERIC_LEAK"
+
+
+def test_financebench_150_zero_api_eval(tmp_path: pathlib.Path) -> None:
+    fb_path = REPO_ROOT / "benchmarks" / "run_financebench.py"
+    spec = importlib.util.spec_from_file_location("run_financebench", fb_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    summary = mod.run_financebench_eval(
+        data_path=REPO_ROOT / "benchmarks" / "data" / "financebench_open_150.jsonl",
+        out_path=tmp_path / "fb_summary.json",
+    )
+    assert summary["total_filings"] == 150
+    assert summary["llm_api_calls"] == 0
+    assert summary["gaap_negative_equivalence_pct"] == 100.0
+    assert summary["gaap_sign_flip_catch_pct"] == 100.0
+    assert summary["scale_equivalence_pass_pct"] == 100.0
+    assert summary["scale_mismatch_catch_pct"] == 100.0
+    assert summary["bps_equivalence_pass_pct"] == 100.0
+    assert summary["bps_conversion_error_catch_pct"] == 100.0

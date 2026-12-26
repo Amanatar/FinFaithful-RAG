@@ -1,0 +1,45 @@
+name: Publish FinFaithful to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/finfaithful
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build and validation tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine ruff pytest
+
+      - name: Verify Core Zero-API Tests Before Release
+        run: |
+          pip install -e ".[dev]"
+          ruff check src/finfaithful src/numeric_verifier.py tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v3_intelligence_and_repair.py
+          python -m pytest tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v3_intelligence_and_repair.py -v
+          finfaithful stress-test
+
+      - name: Build Distribution Artifacts and Check Twine Metadata
+        run: |
+          python -m build
+          python -m twine check dist/*
+
+      - name: Publish Package via PyPI Trusted Publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1

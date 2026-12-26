@@ -22,6 +22,13 @@ Generic RAG evaluators miss financial failure modes: accounting parentheses like
 ### 1. Install the Lightweight SDK & CLI
 
 ```bash
+# Lightweight zero-API SDK & CLI (core dependencies only — no torch, faiss, or LLM clients)
+pip install finfaithful
+
+# Optional extras for SEC EDGAR LLM / FAISS benchmark runners
+pip install "finfaithful[llm,benchmark]"
+
+# Or install editable from source
 git clone https://github.com/Amanatar/FinFaithful-RAG.git
 cd FinFaithful-RAG
 python -m pip install -e .
@@ -106,6 +113,45 @@ python examples/02_byod_table_chunking_and_hybrid_rag.py
 python examples/03_self_healing_rag_and_sarif_ci.py
 ```
 
+### 5. Drop-In GitHub Code Scanning Workflow (`SARIF v2.1.0`)
+
+Save this snippet to `.github/workflows/finfaithful-sarif.yml` to block ungrounded financial numbers and surface line-level alerts in GitHub's **Security -> Code scanning** tab:
+
+```yaml
+name: FinFaithful SARIF Guardrail
+on: [push, pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  financial-rag-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install finfaithful
+      - name: Audit JSONL outputs to SARIF v2.1.0
+        id: audit
+        continue-on-error: true
+        run: |
+          finfaithful audit-jsonl results/eval_outputs.jsonl \
+            --require-citations \
+            --format sarif \
+            --strict > finfaithful-results.sarif
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: finfaithful-results.sarif
+      - name: Fail CI on ungrounded financial claims
+        if: steps.audit.outcome != 'success'
+        run: exit 1
+```
+
 ---
 
 ## 🏆 Audited 480-Run SEC Form 10-K Benchmark
@@ -127,6 +173,22 @@ Retrieval HitRate@5 Progression (Categories A–C, 90 Questions):
 | **Hybrid RRF + Cross-Encoder + XBRL** | **4.43** | **4.70** | **0.7222** | **0.3744** | **77.8%** | **93.9%** | **2.2%** | **100.0%** | 37.1 ms | 15.195 s |
 
 > *Full unrounded JSON metrics, failure-mode breakdowns, and deterministic parity verification against `results/runs_*.jsonl` are documented in [RESULTS.md](RESULTS.md) and checked continuously by [`scripts/verify_ground_truth.py`](scripts/verify_ground_truth.py).*
+
+### Zero-API FinanceBench 150 Adversarial Audit (`benchmarks/run_financebench.py`)
+
+Evaluated across all **150 `OPEN_SOURCE` [PatronusAI/financebench](https://huggingface.co/datasets/PatronusAI/financebench)** filings (`50 metrics-generated`, `50 domain-relevant`, `50 novel-generated`) with **`0` LLM API calls** (`python benchmarks/run_financebench.py`, saved to [`results/financebench_summary.json`](results/financebench_summary.json)):
+
+| Adversarial / Conversion Benchmark (150 SEC Filings) | Verified Result | Notes |
+| :--- | :---: | :--- |
+| **LLM API Calls Used** | **0** | Pure deterministic CPU execution (`2.58 s` total wall time) |
+| **GAAP Negative Recognition (`$(x) -> -$x`)** | **100.0%** (`150/150`) | Accounting parentheses verified against filing contexts |
+| **GAAP Sign-Flip Trap Catch (`+$x` on `$(x)`)** | **100.0%** (`150/150`) | Strict sign-precedence blocks `+gain` hallucinations on reported losses |
+| **Scale Equivalence (`$M <-> $B <-> $T`)** | **100.0%** (`150/150`) | Cross-unit normalization verified in canonical USD |
+| **Scale-Mismatch Trap Catch (`1000x`, `$M` vs `$B`)** | **100.0%** (`150/150`) | Same-mantissa magnitude errors rejected as `UNGROUNDED_NUMERIC_LEAK` |
+| **Basis-Point Equivalence (`bps <-> %`)** | **100.0%** (`150/150`) | Bidirectionally verifies e.g. `1.50% <-> 150 bps` |
+| **Basis-Point Slip Catch (`10x` conversion error)** | **100.0%** (`150/150`) | Rejects e.g. `15.0 bps` hallucinated for `1.50%` |
+| **Reference Answer Literal Numeric Match** (`116` numeric rows) | **78.45%** | Remaining answers involve multi-page synthetic arithmetic outside 1-hop snippets |
+| **CPU Latency per Filing (`TableAwareChunker` + `AuditEngine`)** | **14.74 ms** median | **32.45 ms** P95 across `3.02` mean chunks/filing |
 
 ---
 

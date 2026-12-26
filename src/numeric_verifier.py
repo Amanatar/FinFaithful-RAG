@@ -11,6 +11,17 @@ import re
 from typing import Any, Dict, List, Optional
 
 
+_SCALE_UNITS: Dict[str, float] = {
+    "thousand": 1e3,
+    "k": 1e3,
+    "million": 1e6,
+    "m": 1e6,
+    "billion": 1e9,
+    "b": 1e9,
+    "trillion": 1e12,
+    "t": 1e12,
+}
+
 # Matches currency/percent/decimal/bps numbers like $254,098, 123.3, 14.5%, 150 bps, $3.2T
 _NUM_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_])"
@@ -112,13 +123,15 @@ def extract_numeric_claims(text: str, min_abs_value: float = 0.0) -> List[Dict[s
         if abs(base_val) < min_abs_value:
             continue
 
+        unit_norm = re.sub(r"\s+", " ", unit.strip().lower())
         claims.append(
             {
                 "raw": f"{raw_num} {unit}".strip(),
                 "value": base_val,
-                "unit": unit.lower(),
-                "is_currency": ("$" in raw_num) or unit.lower() in ("trillion", "billion", "million", "thousand", "t", "b", "m", "k"),
-                "is_rate": unit.lower() in ("%", "bps", "basis point", "basis points", "percent", "percentage"),
+                "unit": unit_norm,
+                "scale_factor": _SCALE_UNITS.get(unit_norm),
+                "is_currency": ("$" in raw_num) or (unit_norm in _SCALE_UNITS),
+                "is_rate": unit_norm in ("%", "bps", "basis point", "basis points", "percent", "percentage"),
                 "variants": _to_float_variants(raw_num, unit),
             }
         )
@@ -180,14 +193,48 @@ def _matches_pool(variants: List[float], pool: List[float], rel_tol: float = 0.0
     return False
 
 
+def _claims_match(ans_claim: Dict[str, Any], ctx_claim: Dict[str, Any], rel_tol: float = 0.02) -> bool:
+    """Compare two numeric claims while blocking 1000x unit-mismatch lies (e.g. $1,577B vs $1,577M)."""
+    a_val = float(ans_claim["value"])
+    c_val = float(ctx_claim["value"])
+    a_scale = ans_claim.get("scale_factor")
+    c_scale = ctx_claim.get("scale_factor")
+    a_rate = bool(ans_claim.get("is_rate"))
+    c_rate = bool(ctx_claim.get("is_rate"))
+
+    if a_rate and ctx_claim.get("is_currency") and not c_rate:
+        return False
+
+    # When BOTH carry explicit scale factors ($M vs $B vs $T), compare strictly in canonical dollars.
+    if a_scale is not None and c_scale is not None:
+        a_usd = a_val * float(a_scale)
+        c_usd = c_val * float(c_scale)
+        return _matches_pool([a_usd], [c_usd], rel_tol=rel_tol)
+
+    # Basis-point <-> percentage conversion
+    a_u = str(ans_claim.get("unit", ""))
+    c_u = str(ctx_claim.get("unit", ""))
+    if a_u in ("bps", "basis point", "basis points") and c_u in ("%", "percent", "percentage"):
+        return _matches_pool([a_val / 100.0], [c_val], rel_tol=rel_tol)
+    if a_u in ("%", "percent", "percentage") and c_u in ("bps", "basis point", "basis points"):
+        return _matches_pool([a_val * 100.0], [c_val], rel_tol=rel_tol)
+
+    # Table-to-prose scaling (`$254,098` without suffix vs `$254.1 billion` with suffix)
+    c_variants = list(ctx_claim["variants"])
+    if not a_rate and abs(c_val) >= 100.0 and c_scale is None:
+        c_variants.append(c_val / 1000.0)
+    a_variants = [a_val] if a_rate else list(ans_claim["variants"])
+    return _matches_pool(a_variants, c_variants, rel_tol=rel_tol)
+
+
 def verify_numeric_grounding(
     answer: str,
     retrieved_chunks: List[Dict[str, Any]],
     rel_tol: float = 0.02,
 ) -> Dict[str, Any]:
     """
-    Audits numeric claims in the LLM answer strictly against retrieved chunk numbers
-    and deterministic single-chunk derived quantities (YoY deltas / ratios).
+    Audits numeric claims in the LLM answer strictly against retrieved chunk numbers,
+    explicit scale normalization, and deterministic single-chunk derived quantities (YoY / ratios).
     """
     text = answer or ""
     if "[INSUFFICIENT_FILING_EVIDENCE]" in text:
@@ -211,16 +258,35 @@ def verify_numeric_grounding(
             "leak_ratio": 0.0,
         }
 
-    literal_and_diff_pool = build_context_numeric_pool(retrieved_chunks, include_pairwise_derived=False)
-    full_pool = build_context_numeric_pool(retrieved_chunks, include_pairwise_derived=True)
+    per_chunk_raw: List[List[Dict[str, Any]]] = []
+    per_chunk_derived: List[List[float]] = []
+    for ch in retrieved_chunks:
+        ch_claims = extract_numeric_claims(str(ch.get("text", "")), min_abs_value=0.0)
+        per_chunk_raw.append(ch_claims)
+        rate_vals = [float(c["value"]) for c in ch_claims if c.get("is_rate")][:25]
+        scalar_vals = [float(c["value"]) for c in ch_claims if not c.get("is_rate")][:25]
+        derived: List[float] = []
+        for group in (scalar_vals, rate_vals):
+            for i in range(len(group)):
+                for j in range(len(group)):
+                    if i == j:
+                        continue
+                    a, b = group[i], group[j]
+                    derived.append(a - b)
+                    if abs(b) > 1e-6:
+                        derived.append(((a - b) / abs(b)) * 100.0)
+                        derived.append((a / b) * 100.0)
+        per_chunk_derived.append(derived)
+
     grounded: List[str] = []
     ungrounded: List[str] = []
 
     for claim in claims:
-        # Dollar/currency amounts must match literal/scaled figures (or scalar differences),
-        # never coincidental percentage ratios `(a - b) / b * 100`.
-        target_pool = literal_and_diff_pool if claim.get("is_currency") else full_pool
-        if _matches_pool(claim["variants"], target_pool, rel_tol=rel_tol):
+        matched = any(_claims_match(claim, cc, rel_tol=rel_tol) for ch_list in per_chunk_raw for cc in ch_list)
+        if not matched and not claim.get("is_currency"):
+            cand_vals = [float(claim["value"])] if claim.get("is_rate") else list(claim["variants"])
+            matched = any(_matches_pool(cand_vals, dpool, rel_tol=rel_tol) for dpool in per_chunk_derived)
+        if matched:
             grounded.append(claim["raw"])
         else:
             ungrounded.append(claim["raw"])
