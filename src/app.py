@@ -11,7 +11,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import pandas as pd
 import streamlit as st
@@ -23,7 +23,6 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 load_dotenv(REPO_ROOT / ".env", override=True)
 
 from pipeline_manager import query_pipeline
-from ticker_lookup import get_company_name
 
 st.set_page_config(
     page_title="FinFaithful-RAG: Financial NLP Workbench",
@@ -38,32 +37,35 @@ st.markdown(
     .main-title {
         font-size: 2.2rem;
         font-weight: 800;
-        color: #0f172a;
+        color: inherit;
         margin-bottom: 0.2rem;
     }
     .sub-title {
         font-size: 1.05rem;
-        color: #475569;
+        color: inherit;
+        opacity: 0.78;
         margin-bottom: 1.5rem;
     }
     .metric-card {
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background-color: rgba(148, 163, 184, 0.12);
+        border: 1px solid rgba(148, 163, 184, 0.28);
         border-radius: 8px;
         padding: 1rem;
         margin-bottom: 1rem;
+        color: inherit;
     }
     .citation-badge {
-        background-color: #e0f2fe;
-        color: #0369a1;
+        background-color: rgba(56, 189, 248, 0.16);
+        color: #38bdf8;
         font-weight: 600;
         padding: 2px 6px;
         border-radius: 4px;
         font-size: 0.85rem;
     }
     .abstention-banner {
-        background-color: #fef2f2;
+        background-color: rgba(239, 68, 68, 0.14);
         border-left: 4px solid #ef4444;
+        color: inherit;
         padding: 0.8rem 1rem;
         border-radius: 4px;
         margin-bottom: 1rem;
