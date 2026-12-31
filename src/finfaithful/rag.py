@@ -20,39 +20,12 @@ from finfaithful.chunker import DocumentChunk, TableAwareChunker
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _STOPWORDS = frozenset(
     {
-        "a",
-        "an",
-        "and",
-        "are",
-        "as",
-        "at",
-        "be",
-        "by",
-        "did",
-        "do",
-        "does",
-        "for",
-        "from",
-        "how",
-        "in",
-        "is",
-        "it",
-        "of",
-        "on",
-        "or",
-        "the",
-        "to",
-        "was",
-        "what",
-        "when",
-        "where",
-        "which",
-        "who",
-        "why",
-        "with",
+        "a", "an", "and", "are", "as", "at", "be", "by", "did", "do", "does",
+        "for", "from", "how", "in", "is", "it", "of", "on", "or", "the", "to",
+        "was", "what", "when", "where", "which", "who", "why", "with",
     }
 )
-
+_INLINE_FOREIGN_BRACKET_RE = re.compile(r"\[([^\[\]\n]{1,180})\](?!\()")
 
 _FINANCIAL_ALIASES: Dict[str, List[str]] = {
     "capex": ["capital", "expenditures"],
@@ -97,6 +70,19 @@ def _expand_query_terms(query: str) -> Tuple[str, List[str]]:
 def _safe_source_id(name: str, idx: int) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9]+", "_", name or "").strip("_")
     return cleaned[:24] if cleaned else f"DOC{idx}"
+
+
+def _strip_foreign_citations(text: str) -> str:
+    """Remove pre-existing bracket citations embedded in source documents so synthesis never leaks phantom tags."""
+
+    def _repl(match: re.Match[str]) -> str:
+        inner = match.group(1).strip().lower()
+        if "|" in inner or "chunk" in inner or re.search(r"\d", inner):
+            return ""
+        return match.group(0)
+
+    cleaned = _INLINE_FOREIGN_BRACKET_RE.sub(_repl, text)
+    return re.sub(r" {2,}", " ", cleaned).strip()
 
 
 @dataclass
@@ -215,7 +201,7 @@ class HybridRAGEngine:
         return cls.from_documents(docs, chunker=chunker, **kwargs)
 
     def retrieve(self, query: str, top_k: int = 5) -> Tuple[List[DocumentChunk], float]:
-        """Fuse sparse BM25 + dense-like n-gram TF-IDF cosine similarity with Reciprocal Rank Fusion."""
+        """Fuse sparse BM25 + n-gram TF-IDF cosine similarity with Reciprocal Rank Fusion."""
         t0 = time.perf_counter()
         if not self.chunks or top_k <= 0:
             return [], 0.0
@@ -244,7 +230,6 @@ class HybridRAGEngine:
         for rank, idx in enumerate(tfidf_order, 1):
             rrf_scores[idx] += 1.0 / (self.rrf_k + rank)
 
-        # Period & financial-table structural prior
         q_periods = {p.upper() for p in re.findall(r"\b(?:20\d{2}|FY\s*20\d{2}|Q[1-4])\b", query, re.IGNORECASE)}
         numeric_intent = bool(_NUMERIC_INTENT_RE.search(query))
         for idx, chunk in enumerate(self.chunks):
@@ -262,46 +247,73 @@ class HybridRAGEngine:
 
     @staticmethod
     def _synthesize_extractive(query: str, contexts: Sequence[DocumentChunk]) -> str:
-        """Produce a strictly verbatim, cited summary from retrieved lines without external API calls."""
+        """Produce a strictly verbatim, cited summary retaining table headers without external API calls."""
         if not contexts:
             return "[INSUFFICIENT_FILING_EVIDENCE] No indexed chunks were available to answer the query."
 
         _, exp_tokens = _expand_query_terms(query)
         q_terms = {t for t in exp_tokens if t not in _STOPWORDS and len(t) > 1}
-        scored_lines: List[Tuple[int, int, str, DocumentChunk]] = []
+        scored: List[Tuple[int, int, str, DocumentChunk, Optional[Tuple[str, str]]]] = []
 
         for chunk_rank, chunk in enumerate(contexts[:4]):
             lines = [ln.strip() for ln in chunk.text.splitlines() if ln.strip()]
+            curr_tbl_hdr: Optional[Tuple[str, str]] = None
             for line_idx, line in enumerate(lines):
-                # Skip markdown divider rows (`| :--- | :--- |`), header rows right before dividers, and bracket tags
                 if re.fullmatch(r"[\|\s:\-]+", line):
                     continue
-                if line_idx + 1 < len(lines) and re.fullmatch(r"[\|\s:\-]+", lines[line_idx + 1]) and "---" in lines[line_idx + 1]:
+                if (
+                    line.startswith("|")
+                    and line_idx + 1 < len(lines)
+                    and re.fullmatch(r"[\|\s:\-]+", lines[line_idx + 1])
+                    and "---" in lines[line_idx + 1]
+                ):
+                    curr_tbl_hdr = (_strip_foreign_citations(line), lines[line_idx + 1])
                     continue
+                if not line.startswith("|"):
+                    curr_tbl_hdr = None
                 if line.startswith("[") and line.endswith("]"):
                     continue
-                line_terms = set(_tokenize(line))
-                overlap = len(q_terms & line_terms)
-                has_digit = 1 if re.search(r"\d", line) else 0
-                scored_lines.append((overlap * 3 + has_digit, -chunk_rank, line, chunk))
 
-        scored_lines.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        picked: List[str] = []
+                clean_line = _strip_foreign_citations(line)
+                if not clean_line:
+                    continue
+                overlap = len(q_terms & set(_tokenize(clean_line)))
+                has_digit = 1 if re.search(r"\d", clean_line) else 0
+                scored.append((overlap * 3 + has_digit, -chunk_rank, clean_line, chunk, curr_tbl_hdr if line.startswith("|") else None))
+
+        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+
         seen_lines: set[str] = set()
-        for _, _, line, chunk in scored_lines:
-            if line in seen_lines:
+        table_groups: Dict[Tuple[str, str, str], List[str]] = {}
+        prose_bullets: List[str] = []
+        picked_count = 0
+
+        for _, _, clean_line, chunk, tbl_hdr in scored:
+            if clean_line in seen_lines:
                 continue
-            seen_lines.add(line)
-            picked.append(f"- {line} [{chunk.global_chunk_id}]")
-            if len(picked) >= 3:
+            seen_lines.add(clean_line)
+            if tbl_hdr is not None and clean_line.startswith("|"):
+                key = (chunk.global_chunk_id, tbl_hdr[0], tbl_hdr[1])
+                table_groups.setdefault(key, []).append(clean_line)
+            else:
+                prose_bullets.append(f"- {clean_line} [{chunk.global_chunk_id}]")
+            picked_count += 1
+            if picked_count >= 3:
                 break
 
-        if not picked:
+        if not table_groups and not prose_bullets:
             top = contexts[0]
-            trimmed = TableAwareChunker.trim_for_context(top.text, query=query, max_chars=480)
+            trimmed = _strip_foreign_citations(TableAwareChunker.trim_for_context(top.text, query=query, max_chars=480))
             return f"{trimmed} [{top.global_chunk_id}]"
 
-        return "Grounded findings from retrieved context:\n" + "\n".join(picked)
+        sections: List[str] = ["Grounded findings from retrieved context:"]
+        for (gcid, h_line, s_line), rows in table_groups.items():
+            sections.append(f"Source [{gcid}]:")
+            sections.append(h_line)
+            sections.append(s_line)
+            sections.extend(rows)
+        sections.extend(prose_bullets)
+        return "\n".join(sections)
 
     @staticmethod
     def _call_openai_compatible(
@@ -311,7 +323,12 @@ class HybridRAGEngine:
         base_url: Optional[str],
         model: str,
     ) -> str:
-        from openai import OpenAI
+        try:
+            from openai import OpenAI
+        except ImportError as exc:
+            raise ImportError(
+                'OpenAI client not installed. Run `pip install "finfaithful[llm]"` to enable live API calls.'
+            ) from exc
 
         context_block = "\n\n".join(
             f"### Context [{c.global_chunk_id}]\n{TableAwareChunker.trim_for_context(c.text, query)}"
@@ -349,14 +366,17 @@ class HybridRAGEngine:
         """Retrieve relevant table/narrative chunks, synthesize a cited answer, and optionally self-heal failures."""
         retrieved, ret_ms = self.retrieve(query, top_k=top_k)
         use_repair = self.auto_repair if auto_repair is None else bool(auto_repair)
+        chunk_dicts = [c.to_dict() for c in retrieved]
 
         trap = (
             bool(is_unanswerable)
             if is_unanswerable is not None
-            else (self.auditor.enable_trap_heuristics and self.auditor.detect_unanswerable_trap(query))
+            else (self.auditor.enable_trap_heuristics and self.auditor.detect_unanswerable_trap(query, contexts=chunk_dicts))
         )
 
-        resolved_key = api_key or os.getenv("OPENAI_API_KEY")
+        resolved_key = (api_key or os.getenv("OPENAI_API_KEY") or "").strip()
+        if resolved_key.startswith(("sk-placeholder", "sk-your_", "your_")) or resolved_key.endswith("-mock"):
+            resolved_key = ""
         use_model = model or os.getenv("FINFAITHFUL_MODEL") or "gpt-4o-mini"
         use_base = base_url or os.getenv("OPENAI_BASE_URL") or None
 
@@ -376,7 +396,6 @@ class HybridRAGEngine:
             ans = self._synthesize_extractive(query, retrieved)
             backend = "offline_extractive"
 
-        chunk_dicts = [c.to_dict() for c in retrieved]
         report = self.auditor.audit(
             query=query,
             answer=ans,
@@ -389,7 +408,6 @@ class HybridRAGEngine:
         initial_grade: Optional[str] = report.grade
 
         if use_repair and not report.passed:
-            # First try LLM-guided revision if an active generator is configured
             for _ in range(max(0, int(max_repair_attempts))):
                 if self.llm_fn is None and not resolved_key:
                     break
@@ -417,7 +435,6 @@ class HybridRAGEngine:
                 if report.passed:
                     break
 
-            # Deterministic safety net: never ship an ungrounded leak when auto_repair is enabled
             if not report.passed:
                 repair_attempts += 1
                 ans = (

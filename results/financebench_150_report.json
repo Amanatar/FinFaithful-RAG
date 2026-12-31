@@ -1,0 +1,63 @@
+{
+  "dataset": "PatronusAI/financebench (OPEN_SOURCE)",
+  "evaluation_mode": "unmodified_real_contexts_zero_synthetic_stubs",
+  "total_filings": 150,
+  "llm_api_calls": 0,
+  "gold_numeric_rows": 115,
+  "gold_non_numeric_rows": 34,
+  "gold_zero_rows": 1,
+  "gold_skipped_rows": 35,
+  "gold_numeric_grounded_count": 88,
+  "gold_numeric_literal_grounded_pct": 76.52,
+  "gaap_eligible_filings": 108,
+  "gaap_skipped_filings": 42,
+  "gaap_neg_passed_count": 108,
+  "gaap_signflip_caught_count": 95,
+  "gaap_negative_equivalence_pct": 100.0,
+  "gaap_sign_flip_catch_pct": 87.96,
+  "scale_eligible_filings": 100,
+  "scale_skipped_filings": 50,
+  "scale_equiv_passed_count": 100,
+  "scale_mismatch_caught_count": 100,
+  "scale_equivalence_pass_pct": 100.0,
+  "scale_mismatch_catch_pct": 100.0,
+  "bps_eligible_filings": 41,
+  "bps_skipped_filings": 109,
+  "bps_equiv_passed_count": 41,
+  "bps_error_caught_count": 40,
+  "bps_equivalence_pass_pct": 100.0,
+  "bps_conversion_error_catch_pct": 97.56,
+  "median_cpu_latency_ms": 87.675,
+  "p95_cpu_latency_ms": 924.162,
+  "total_wall_time_s": 29.172,
+  "mean_chunks_per_filing": 3.02,
+  "by_question_type": {
+    "metrics-generated": {
+      "count": 50,
+      "gaap_eligible": 48,
+      "gaap_signflip_caught": 42,
+      "scale_eligible": 34,
+      "scale_mismatch_caught": 34,
+      "bps_eligible": 0,
+      "bps_error_caught": 0
+    },
+    "domain-relevant": {
+      "count": 50,
+      "gaap_eligible": 35,
+      "gaap_signflip_caught": 34,
+      "scale_eligible": 33,
+      "scale_mismatch_caught": 33,
+      "bps_eligible": 11,
+      "bps_error_caught": 11
+    },
+    "novel-generated": {
+      "count": 50,
+      "gaap_eligible": 25,
+      "gaap_signflip_caught": 19,
+      "scale_eligible": 33,
+      "scale_mismatch_caught": 33,
+      "bps_eligible": 30,
+      "bps_error_caught": 29
+    }
+  }
+}

@@ -28,11 +28,10 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 import pandas as pd
 from dotenv import load_dotenv
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 if sys.platform == "win32":
     try:
@@ -415,7 +414,7 @@ def main():
             assert cnt == 30, (
                 f"CRITICAL GATE FAILED: Category {cat} Mode {m} has count {cnt} != 30!"
             )
-    print(f"\n[HARD GATE PASSED] Verified exact 480/480 run completion (Count=30 in all 16 Category x Mode cells).")
+    print("\n[HARD GATE PASSED] Verified exact 480/480 run completion (Count=30 in all 16 Category x Mode cells).")
 
     # Aggregate metrics
     from evaluate import aggregate_evaluation_results

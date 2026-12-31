@@ -1,10 +1,5 @@
-import os
-os.environ.setdefault("NVIDIA_API_KEY", "nvapi-placeholder-mock")
-import os
 import sys
 import time
-import pytest
-import numpy as np
 from pathlib import Path
 from sklearn.feature_extraction.text import TfidfVectorizer
 import faiss
@@ -14,12 +9,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+
 def test_modules_import_cleanly():
     # Verify core python modules compile and import
     import app
-    import evaluate
     import build_index
+    import evaluate
     import ticker_lookup
+
+    assert app is not None and evaluate is not None and build_index is not None and ticker_lookup is not None
     print("\n[VM EXECUTION] System modules (src/app.py, src/evaluate.py, src/build_index.py) imported cleanly.")
 
 def test_sec_indexing_and_retrieval():
@@ -40,7 +38,7 @@ def test_sec_indexing_and_retrieval():
     
     # 2. TF-IDF Lexical Baseline
     tfidf = TfidfVectorizer().fit(corpus)
-    tfidf_matrix = tfidf.transform(corpus)
+    _ = tfidf.transform(corpus)
     
     queries = [
         "What was the total net sales revenue?",

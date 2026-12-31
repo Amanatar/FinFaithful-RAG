@@ -2,7 +2,7 @@
 FinFaithful-RAG: Benchmark Builder & Ground-Truth Evaluation Suite (Phase 3 / Modular Entrypoint)
 
 Thin backwards-compatible facade delegating dataset definitions and zero-ML validation
-to `src/benchmarks/`. Heavy neural models (SentenceTransformer / OpenAI client) load lazily
+to `src/sec_benchmark/`. Heavy neural models (SentenceTransformer / OpenAI client) load lazily
 only when calling legacy retrieval or LLM generation helpers.
 """
 
@@ -10,13 +10,12 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import os
 import pickle
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from dotenv import load_dotenv
 
@@ -26,28 +25,22 @@ if hasattr(sys.stdout, "reconfigure"):
 load_dotenv()
 
 try:
-    from benchmarks import (
+    from sec_benchmark import (
         BENCHMARK_120_DATA,
-        BENCHMARK_DIR,
         DATA_DIR,
         DEFAULT_COMPANIES,
         OUTPUT_DIR,
         QUESTION_TEMPLATES,
-        REPO_ROOT,
-        SEC_INDEX_DIR,
         build_sec_10k_benchmark_120,
         validate_sec_10k_benchmark_120,
     )
 except ImportError:  # pragma: no cover
-    from .benchmarks import (
+    from .sec_benchmark import (
         BENCHMARK_120_DATA,
-        BENCHMARK_DIR,
         DATA_DIR,
         DEFAULT_COMPANIES,
         OUTPUT_DIR,
         QUESTION_TEMPLATES,
-        REPO_ROOT,
-        SEC_INDEX_DIR,
         build_sec_10k_benchmark_120,
         validate_sec_10k_benchmark_120,
     )

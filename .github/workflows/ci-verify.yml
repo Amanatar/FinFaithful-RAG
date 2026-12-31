@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install ruff pytest
+          pip install ruff pytest jsonschema
           pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
           pip install -e . --no-deps --no-build-isolation
 
@@ -31,7 +31,7 @@ jobs:
         env:
           PYTHONPATH: "src:."
         run: |
-          ruff check src/finfaithful src/numeric_verifier.py src/xbrl_lookup.py src/app.py scripts/verify_ground_truth.py benchmarks/run_financebench.py examples tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v3_intelligence_and_repair.py
+          ruff check .
           python scripts/verify_ground_truth.py
 
       - name: Smoke-Test Zero-API Examples, FinanceBench 150, Stress Suite & CLI
@@ -39,7 +39,7 @@ jobs:
           python examples/01_zero_api_hallucination_guard.py
           python examples/02_byod_table_chunking_and_hybrid_rag.py
           python examples/03_self_healing_rag_and_sarif_ci.py
-          python benchmarks/run_financebench.py --out /tmp/financebench_summary.json
+          python benchmarks/run_financebench.py --out /tmp/financebench_150_report.json
           finfaithful stress-test
           finfaithful benchmark
 
@@ -47,10 +47,25 @@ jobs:
         env:
           PYTHONPATH: "src:."
         run: |
-          python -m pytest -v -s
+          python -m pytest -v
 
-      - name: Validate PyPI Wheel & Metadata
+      - name: Validate PyPI Wheel & Isolated Clean-Venv Gate
         run: |
           pip install build twine
           python -m build
           python -m twine check dist/*
+          WHEEL_PATH="$(realpath dist/*.whl)"
+          python -m venv /tmp/ci-clean-wheel
+          /tmp/ci-clean-wheel/bin/pip install --upgrade pip
+          /tmp/ci-clean-wheel/bin/pip install "$WHEEL_PATH"
+          cd /tmp
+          /tmp/ci-clean-wheel/bin/python - <<'PY'
+          import sys
+          from finfaithful import AuditEngine
+          rep = AuditEngine().audit("Rev?", "Revenue was $10B.", ["Revenue was $10,000 million."])
+          assert rep.passed
+          assert not ({"numpy", "pandas", "rank_bm25", "sklearn", "openai", "torch"} & set(sys.modules))
+          PY
+          /tmp/ci-clean-wheel/bin/finfaithful verify --answer "Cash was $50M." --context "Cash was $50 million." --strict
+          /tmp/ci-clean-wheel/bin/finfaithful benchmark
+          /tmp/ci-clean-wheel/bin/finfaithful stress-test

@@ -1,18 +1,16 @@
 import os
 import pickle
-import time
 from pathlib import Path
 from typing import Optional
 
 import faiss
 import numpy as np
-import requests
 from sentence_transformers import SentenceTransformer
 
 try:
-    from ticker_lookup import get_cik, get_company_name
+    from ticker_lookup import get_cik
 except ImportError:  # pragma: no cover
-    from .ticker_lookup import get_cik, get_company_name
+    from .ticker_lookup import get_cik
 
 try:
     from sec_parser import chunk_section, parse_and_save_filing

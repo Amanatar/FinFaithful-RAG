@@ -15,8 +15,6 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import requests
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 XBRL_CACHE_PATH = REPO_ROOT / "data" / "eval" / "xbrl_facts_5tickers.json"
 HEADERS = {"User-Agent": os.getenv("SEC_USER_AGENT", "AmanAtarResearch ataraman9@gmail.com")}
@@ -114,6 +112,8 @@ def _extract_annual_facts(raw_json: Dict[str, Any], min_fy: int = 2023) -> Dict[
 
 def build_xbrl_facts_cache(cache_path: Path = XBRL_CACHE_PATH, min_fy: int = 2023) -> Dict[str, Any]:
     """Downloads SEC EDGAR CompanyFacts JSON for the 5 issuers and writes compact cache."""
+    import requests
+
     out: Dict[str, Any] = {}
     for ticker, cik in TICKER_CIKS.items():
         url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"

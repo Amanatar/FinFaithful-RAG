@@ -3,7 +3,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional
 
 import requests
 
@@ -66,7 +66,7 @@ def _rate_limited_request(url: str, timeout: int = 45, max_retries: int = 3) -> 
                 continue
             response.raise_for_status()
             return response
-        except (requests.RequestException, requests.Timeout) as e:
+        except (requests.RequestException, requests.Timeout):
             if attempt == max_retries - 1:
                 raise
             time.sleep(1.5 * (attempt + 1))

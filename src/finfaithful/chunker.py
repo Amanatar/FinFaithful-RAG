@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import csv
-import io
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List
 
 from bs4 import BeautifulSoup
 
-from sec_parser import chunk_narrative_text, html_table_to_markdown, query_aware_trim_chunk, split_table_chunks
+from finfaithful.sec_parser import (
+    chunk_narrative_text,
+    html_table_to_markdown,
+    query_aware_trim_chunk,
+    split_table_chunks,
+)
 
 
 @dataclass
@@ -78,7 +82,8 @@ def _split_markdown_blocks(markdown_text: str) -> List[tuple[str, str, str]]:
 
 def _csv_to_markdown(csv_text: str) -> str:
     """Convert raw CSV text into a pipe-delimited Markdown table."""
-    reader = list(csv.reader(io.StringIO(csv_text.strip())))
+    lines_in = [ln for ln in csv_text.strip().splitlines() if ln.strip()]
+    reader = list(csv.reader(lines_in))
     if not reader:
         return ""
     header = [c.strip().replace("|", "/") for c in reader[0]]
@@ -92,6 +97,30 @@ def _csv_to_markdown(csv_text: str) -> str:
         padded += [""] * max(0, max_cols - len(padded))
         lines.append("| " + " | ".join(padded) + " |")
     return "\n".join(lines)
+
+
+def _looks_like_csv(content: str) -> bool:
+    """Detect 2+ column CSV payloads safely without triggering on prose with incidental commas."""
+    if not content or "|" in content:
+        return False
+    non_empty = [ln.strip() for ln in content.splitlines() if ln.strip()]
+    if len(non_empty) < 2 or non_empty[0].startswith("#"):
+        return False
+    sample = non_empty[: min(5, len(non_empty))]
+    if "," not in sample[0] or len(sample[0]) > 140:
+        return False
+    try:
+        rows = list(csv.reader(sample))
+    except csv.Error:
+        return False
+    if not rows:
+        return False
+    cols = len(rows[0])
+    if cols < 2 or not all(len(r) == cols for r in rows):
+        return False
+    if cols == 2 and any(cell.strip().endswith(".") or len(cell.split()) > 6 for cell in rows[0]):
+        return False
+    return True
 
 
 class TableAwareChunker:
@@ -127,7 +156,7 @@ class TableAwareChunker:
                 fmt = "html"
             elif "|" in content and "---" in content:
                 fmt = "markdown"
-            elif "\n" in content and content.splitlines()[0].count(",") >= 2 and "|" not in content:
+            elif _looks_like_csv(content):
                 fmt = "csv"
             else:
                 fmt = "markdown"
@@ -206,7 +235,7 @@ class TableAwareChunker:
         next_id = 1
 
         for tbl in soup.find_all("table"):
-            md, title, years, _ = html_table_to_markdown(tbl)
+            md, title, _, _ = html_table_to_markdown(tbl)
             if md:
                 t_chunks = self._make_table_chunks(md, title or "Schedule", doc_title, source_id, next_id)
                 chunks.extend(t_chunks)

@@ -151,15 +151,15 @@ with st.sidebar:
     # Detect Credentials
     groq_k = _safe_get_secret("GROQ_API_KEY")
     hf_k = _safe_get_secret("HF_TOKEN")
-    nv_k = _safe_get_secret("NVIDIA_API_KEY")
+    cerebras_k = _safe_get_secret("CEREBRAS_API_KEY")
 
     active_provider = "None (Inspection Only)"
-    if groq_k:
-        active_provider = "Groq (`llama-3.3-70b-versatile`)"
+    if cerebras_k:
+        active_provider = "Cerebras (`llama3.3-70b`)"
+    elif groq_k:
+        active_provider = "Groq (`qwen3.8-27b` / `llama-4-scout`)"
     elif hf_k:
         active_provider = "Hugging Face Router (`Llama-3.1-8B`)"
-    elif nv_k:
-        active_provider = "NVIDIA NIM (`llama-3.1-70b-instruct`)"
 
     st.markdown(f"**Live Engine**: {active_provider}")
     st.caption("Configured via `.env` or Streamlit Cloud `st.secrets`.")
@@ -194,7 +194,7 @@ with tab1:
             "Retrieval Pipeline Mode",
             ["hybrid_rerank", "dense_faiss", "sparse_bm25", "direct_llm"],
             index=0,
-            help="hybrid_rerank = Top-20 BM25 + Top-20 FAISS fused via RRF & Cross-Encoder reranked to top-5.",
+            help="hybrid_rerank = Top-25 BM25 + Top-25 FAISS fused via RRF & Cross-Encoder reranked to top-5.",
         )
 
     with col_preset:

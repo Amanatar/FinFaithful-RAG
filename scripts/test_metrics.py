@@ -1,5 +1,5 @@
 import re
-from typing import List, Dict, Any
+from typing import List
 
 def normalize_number(num_str: str) -> str:
     """Strips currency symbols, commas, percent signs, and spaces."""

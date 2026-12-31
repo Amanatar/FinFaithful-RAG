@@ -9,15 +9,12 @@ Enforces:
   5. Compact context trimming (<=850 chars per chunk, max_tokens=220) for strict TPD compliance.
 """
 
-import os
 import re
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-from dotenv import load_dotenv
 from openai import OpenAI
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 if sys.platform == "win32":
     try:
@@ -75,7 +72,6 @@ def verify_citations(answer: str, retrieved_chunks: List[Dict[str, Any]]) -> Dic
     for c in retrieved_chunks:
         ticker = str(c.get("ticker", "")).upper()
         fy = str(c.get("fiscal_year", ""))
-        sec = str(c.get("item_section", "")).upper()
         cid = str(c.get("chunk_id", ""))
         gid = str(c.get("global_chunk_id", "")).upper()
 

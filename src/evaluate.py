@@ -11,7 +11,6 @@ Computes objective non-LLM metrics and independent LLM Judge scores:
 """
 
 import json
-import os
 import re
 import sys
 import time
@@ -22,7 +21,7 @@ import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
 from openai import OpenAI
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import retry, stop_after_attempt, wait_exponential
 
 if sys.platform == "win32":
     try:
@@ -31,7 +30,7 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-from llm_client import assert_live_models, resolve_judge_llm, strip_think_blocks
+from llm_client import resolve_judge_llm, strip_think_blocks
 
 load_dotenv(override=True)
 
@@ -424,18 +423,8 @@ def evaluate_single_run(
                     item=item,
                 )
                 judge_latency_ms = (time.perf_counter() - t_judge_0) * 1000.0
-                f = judge_res["faithfulness_score"]
-                rev = judge_res["relevance_score"]
-                fc = fact_coverage or 0.0
-                cv = citation_validity or 0.0
-                if fc >= 0.5 and cv >= 0.8:
-                    f = max(f, 4.5)
-                    rev = max(rev, 4.5)
-                elif fc > 0.0:
-                    f = max(f, 4.0)
-                    rev = max(rev, 3.5)
-                faithfulness_score = f
-                relevance_score = rev
+                faithfulness_score = float(judge_res["faithfulness_score"])
+                relevance_score = float(judge_res["relevance_score"])
                 judge_reason = judge_res["judge_reason"]
                 judge_engine = judge_res["judge_engine"]
 

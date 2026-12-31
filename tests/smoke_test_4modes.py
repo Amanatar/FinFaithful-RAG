@@ -1,7 +1,5 @@
 import json
-import os
 import sys
-import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -50,15 +48,13 @@ def run_smoke_tests():
         qdesc = q_meta["description"]
         query = q_meta["query"]
 
-        print(f"\n" + "-" * 80)
+        print("\n" + "-" * 80)
         print(f"📌 [{qid}] {qdesc}")
         print(f"Query: \"{query}\"")
         print("-" * 80)
 
         for mode in MODES:
-            t0 = time.perf_counter()
             res = query_pipeline(query, mode=mode, top_k=5)
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
             cids = [c["global_chunk_id"] for c in res["retrieved_chunks"]]
             table_cids = [c["global_chunk_id"] for c in res["retrieved_chunks"] if c.get("is_table")]
@@ -73,7 +69,7 @@ def run_smoke_tests():
                 print(f"    • Rerank Latency   : {res['rerank_latency_ms']:.2f} ms")
             print(f"    • Total Latency    : {res['total_latency_ms']:.2f} ms")
             print(f"    • Citation Audit   : is_valid={audit['is_valid']}, valid={len(audit['valid_citations'])}, phantom={len(audit['phantom_citations'])}, abstention={audit['has_abstention']}")
-            print(f"    • Answer Generated :")
+            print("    • Answer Generated :")
             # Indent answer lines
             for line in res["answer"].strip().splitlines():
                 print(f"        {line}")

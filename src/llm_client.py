@@ -1,21 +1,18 @@
 """
-FinFaithful-RAG: Decoupled Live Generator & Independent Judge Resolver
-Decouples Generator Model and Judge Model into independent model IDs / TPD pools:
-  - Generator Model: meta-llama/llama-4-scout-17b-16e-instruct (fallback qwen/qwen3.8-27b)
-  - Judge Model: llama-3.1-8b-instant (fallback openai/gpt-oss-20b)
-Eliminates LLM self-preference bias and avoids per-model TPD exhaustion on Groq.
+FinFaithful-RAG: Decoupled Live Generator & Independent Judge Resolver.
+
+Resolves Cerebras / Groq OpenAI-compatible endpoints cleanly from environment
+variables / `.env` in the current working directory.
 """
 
 import os
 import re
-import sys
-import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
-load_dotenv(r"D:\FinFaithful-RAG\.env", override=True)
+load_dotenv()
 
 _CACHED_GEN_CLIENT: Optional[OpenAI] = None
 _CACHED_GEN_PROVIDER: Optional[str] = None
@@ -40,9 +37,10 @@ def resolve_generator_llm() -> Tuple[OpenAI, str, str]:
     Resolves and locks the live Generator Model.
     Priority:
       1. CEREBRAS_API_KEY -> https://api.cerebras.ai/v1 (llama3.1-70b / llama3.3-70b)
-      2. GROQ_API_KEY -> meta-llama/llama-4-scout-17b-16e-instruct -> qwen/qwen3.8-27b
-      3. NVIDIA_API_KEY -> meta/llama-3.1-70b-instruct
+      2. GROQ_API_KEY -> qwen/qwen3.8-27b / meta-llama/llama-4-scout-17b-16e-instruct
     Returns (client, provider_name, model_id).
+    """
+    """
     """
     global _CACHED_GEN_CLIENT, _CACHED_GEN_PROVIDER, _CACHED_GEN_MODEL
     if _CACHED_GEN_CLIENT is not None:
@@ -109,7 +107,7 @@ def resolve_generator_llm() -> Tuple[OpenAI, str, str]:
                 errors.append(f"Groq Generator ({m}): {type(e).__name__}: {e}")
 
     raise RuntimeError(
-        f"CRITICAL PRE-FLIGHT CHECK FAILED: No live Generator model accessible.\nErrors:\n"
+        "CRITICAL PRE-FLIGHT CHECK FAILED: No live Generator model accessible.\nErrors:\n"
         + "\n".join(f"  - {e}" for e in errors)
     )
 
@@ -164,7 +162,7 @@ def resolve_judge_llm() -> Tuple[OpenAI, str, str]:
                 errors.append(f"Groq Judge ({m}): {type(e).__name__}: {e}")
 
     raise RuntimeError(
-        f"CRITICAL PRE-FLIGHT CHECK FAILED: No live Judge model accessible.\nErrors:\n"
+        "CRITICAL PRE-FLIGHT CHECK FAILED: No live Judge model accessible.\nErrors:\n"
         + "\n".join(f"  - {e}" for e in errors)
     )
 

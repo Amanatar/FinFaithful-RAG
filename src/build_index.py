@@ -1,13 +1,12 @@
 import argparse
 import gzip
 import json
-import os
 import pickle
 import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
 import faiss
 import numpy as np
@@ -186,11 +185,8 @@ def build(
     total_chunks = len(chunks_records)
     print(f"📊 Total valid chunks assembled: {total_chunks:,}")
 
-    # Extract chunk strings and metadata objects
+    # Extract chunk strings
     chunk_strings = [c["text"] for c in chunks_records]
-    metadata_list = [
-        {k: v for k, v in c.items() if k != "text"} for c in chunks_records
-    ]
 
     # 1. Dense FAISS Embedding
     print(f"🧠 Loading embedding model '{embed_model_name}'...")
@@ -266,8 +262,8 @@ def build(
 
     # Diagnostic breakdowns
     ticker_counts = df_meta["ticker"].value_counts().to_dict()
-    table_counts = df_meta[df_meta["is_table"] == True]["ticker"].value_counts().to_dict()
-    narrative_counts = df_meta[df_meta["is_table"] == False]["ticker"].value_counts().to_dict()
+    table_counts = df_meta[df_meta["is_table"]]["ticker"].value_counts().to_dict()
+    narrative_counts = df_meta[~df_meta["is_table"]]["ticker"].value_counts().to_dict()
 
     diagnostic_summary = {
         "total_chunks": total_chunks,

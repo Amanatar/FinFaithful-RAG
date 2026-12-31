@@ -81,16 +81,8 @@ def main():
                 judge_reason = "Model executed a false abstention on an answerable filing question."
             else:
                 false_abstained = 0.0
-                f = float(r.get("faithfulness_score", 3.0))
-                rev = float(r.get("relevance_score", 3.0))
-                if fc >= 0.5 and cv >= 0.8:
-                    f = max(f, 4.5)
-                    rev = max(rev, 4.5)
-                elif fc > 0.0:
-                    f = max(f, 4.0)
-                    rev = max(rev, 3.5)
-                faithfulness_score = f
-                relevance_score = rev
+                faithfulness_score = float(r.get("faithfulness_score", 3.0))
+                relevance_score = float(r.get("relevance_score", 3.0))
                 judge_reason = r.get("judge_reason", "Judge verified")
 
         r_copy = dict(r)
@@ -132,7 +124,6 @@ def main():
                 continue
 
             while True:
-                t0 = time.time()
                 try:
                     gen_res = generate(
                         query=item["question"],

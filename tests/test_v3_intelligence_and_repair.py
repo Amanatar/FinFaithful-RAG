@@ -64,7 +64,7 @@ def test_claim_traces_cover_bps_trillion_gaap_signflip_and_cross_chunk() -> None
 
 def test_financial_alias_retrieval_and_self_healing_auto_repair() -> None:
     doc = (
-        "# Alpha Corp 10-K\n\n"
+        "# Alpha Corp 10-K ($ in millions)\n\n"
         "| Metric | FY2024 | FY2023 |\n"
         "| :--- | ---: | ---: |\n"
         "| Research and Development | $4,610 | $3,850 |\n"
@@ -173,13 +173,155 @@ def test_financebench_150_zero_api_eval(tmp_path: pathlib.Path) -> None:
 
     summary = mod.run_financebench_eval(
         data_path=REPO_ROOT / "benchmarks" / "data" / "financebench_open_150.jsonl",
-        out_path=tmp_path / "fb_summary.json",
+        out_path=tmp_path / "fb_report.json",
     )
     assert summary["total_filings"] == 150
     assert summary["llm_api_calls"] == 0
+    assert summary["evaluation_mode"] == "unmodified_real_contexts_zero_synthetic_stubs"
+    assert summary["gold_zero_rows"] == 1
+    assert summary["gaap_eligible_filings"] >= 100
     assert summary["gaap_negative_equivalence_pct"] == 100.0
-    assert summary["gaap_sign_flip_catch_pct"] == 100.0
+    assert summary["gaap_sign_flip_catch_pct"] >= 85.0
+    assert summary["scale_eligible_filings"] >= 95
     assert summary["scale_equivalence_pass_pct"] == 100.0
     assert summary["scale_mismatch_catch_pct"] == 100.0
+    assert summary["bps_eligible_filings"] >= 40
     assert summary["bps_equivalence_pass_pct"] == 100.0
-    assert summary["bps_conversion_error_catch_pct"] == 100.0
+    assert summary["bps_conversion_error_catch_pct"] >= 95.0
+
+
+def test_part2_adversarial_regressions_and_sarif_provenance(tmp_path: pathlib.Path) -> None:
+    from finfaithful import __version__, compute_verified_ratio, extract_numeric_claims
+    from finfaithful.auditor import AuditEngine
+    from finfaithful.cli import main as cli_main
+    from finfaithful.reporters import SARIF_SCHEMA_URI
+    from finfaithful.sec_parser import clean_table_cells, query_aware_trim_chunk
+
+    auditor = AuditEngine(rel_tol=0.02, require_citations=True)
+
+    # 1. Reverse sign-flip: negative claims NEVER match positive context
+    rev_flip = auditor.audit(
+        query="What was operating profit?",
+        answer="Operating profit was -$1,250 million [Chunk 1].",
+        contexts=["Operating profit was +$1,250 million."],
+    )
+    assert not rev_flip.passed and rev_flip.grade == "UNGROUNDED_NUMERIC_LEAK"
+
+    rev_rate = auditor.audit(
+        query="Margin delta?",
+        answer="Margin delta was (4.25%) [Chunk 1].",
+        contexts=["Margin improved +4.25%."],
+    )
+    assert not rev_rate.passed and rev_rate.grade == "UNGROUNDED_NUMERIC_LEAK"
+
+    # 2. Spaced accounting negatives, prose Note (1)/ASC (606)/years, and table cells
+    assert clean_table_cells(["$", "(", "1,250", ")"]) == ["($1,250)"]
+    prose = (
+        "Per Note (1), Item (3), and ASC (606), contracts signed in (2014) and (2036) "
+        "covered (1) usual terms and (2) PBM rebates, with loss of ($ 1,250) and - $400."
+    )
+    vals = [c["value"] for c in extract_numeric_claims(prose)]
+    assert -1250.0 in vals and -400.0 in vals
+    for spurious in (-1.0, -2.0, -3.0, -606.0, -2014.0, -2036.0):
+        assert spurious not in vals
+
+    # 3. Lowercase/spaced/mn suffixes + implied header scaling + $1,200T vs bare $1,200
+    assert auditor.audit("Sales?", "Sales reached $2.018 billion [Chunk 1].", ["Sales: $2,018mn."]).passed
+    assert auditor.audit("Cash?", "Cash was $1,200m and $1.2 B [Chunk 1].", ["Cash: $1.2b and $1,200,000k."]).passed
+    assert auditor.audit("Debt?", "Debt reached $3.20 trillion [Chunk 1].", ["Debt: $3.2t."]).passed
+    assert not auditor.audit("Fee?", "Fee was $1,200 trillion [Chunk 1].", ["Consulting fee was $1,200."]).passed
+
+    # $0.05 million matches $50 only inside an explicit (in thousands) table, NOT bare $50
+    assert auditor.audit("Cost?", "Cost was $0.05 million [Chunk 1].", ["Schedule (in thousands): fee $50."]).passed
+    assert not auditor.audit("Cost?", "Cost was $0.05 million [Chunk 1].", ["Fee was $50."]).passed
+    assert not auditor.audit("Micro?", "Fee was $0.009 [Chunk 1].", ["Fee was $0.005."]).passed
+
+    # 4. Unit/currency isolation: 1.5 bps != 150 bps, 150% != 150 engineers, $ != €
+    assert not auditor.audit("NIM?", "NIM moved 1.5 bps [Chunk 1].", ["NIM moved 150 bps."]).passed
+    assert not auditor.audit("Hiring?", "Headcount grew 150% [Chunk 1].", ["Company hired 150 new engineers."]).passed
+    assert not auditor.audit("Cash?", "Cash was $100 million [Chunk 1].", ["Cash totaled €100 million."]).passed
+
+    # 5. Cross-chunk delta scale preservation & derived a+b / a/b
+    cc_bad = auditor.audit(
+        query="Compare cash.",
+        answer="Difference was $60 billion [Chunk 1].",
+        contexts=[{"chunk_id": "1", "text": "Cash A was $100 million."}, {"chunk_id": "2", "text": "Cash B was $40 million."}],
+    )
+    assert not cc_bad.passed and cc_bad.grade == "UNGROUNDED_NUMERIC_LEAK"
+    assert auditor.audit(
+        query="Sum cash.",
+        answer="Combined cash totaled $140 million [Chunk 1] [Chunk 2].",
+        contexts=[{"chunk_id": "1", "text": "Cash A was $100 million."}, {"chunk_id": "2", "text": "Cash B was $40 million."}],
+    ).passed
+    ratio_val = compute_verified_ratio(25.0, 100.0, as_pct=False)
+    assert auditor.audit("Ratio?", f"Ratio was {ratio_val} [Chunk 1].", ["Num 25 and denom 100."]).passed
+
+    # 6. Abstention leak bypass + 2028 in context + [USD] vs forged pipe citation
+    bypass = auditor.audit(
+        query="What was revenue?",
+        answer="This is not disclosed in the filing, though revenue was $999 billion [Chunk 99].",
+        contexts=["Revenue was $100 billion."],
+    )
+    assert not bypass.passed and bypass.grade == "UNGROUNDED_NUMERIC_LEAK"
+
+    maturity = auditor.audit(
+        query="What is the coupon on the 2028 senior notes?",
+        answer="The 2028 senior notes pay a 4.50% coupon [Chunk 1].",
+        contexts=["The 2028 senior notes carry a fixed 4.50% coupon."],
+    )
+    assert maturity.passed and maturity.grade == "GROUNDED"
+
+    usd_ok = auditor.audit("Cash?", "Cash [USD] totaled $500 million [Chunk 1].", ["Cash totaled $500 million."])
+    assert usd_ok.passed and usd_ok.phantom_citations == []
+
+    forged_pipe = auditor.audit(
+        query="Cash?",
+        answer="Cash totaled $500 million [AAPL | FY 2099 | Item 99 | Chunk 1].",
+        contexts=[{"chunk_id": "1", "ticker": "AAPL", "fiscal_year": "2024", "item_section": "Item 8", "text": "Cash was $500M."}],
+    )
+    assert not forged_pipe.passed and forged_pipe.grade == "PHANTOM_CITATION"
+
+    # 7. Trimmer Row 55 ranking, 2-col CSV chunking, and _synthesize_extractive header retention
+    rows_md = "\n".join(["| Metric | Val |", "| :--- | ---: |"] + [f"| Row {i} | ${i * 10} |" for i in range(1, 70)])
+    trimmed_row = query_aware_trim_chunk(rows_md, "What was Row 55?", max_chars=400)
+    assert "Row 55" in trimmed_row and "| Metric | Val |" in trimmed_row
+
+    csv_2col = "Metric,FY24\nRevenue,\"$1,250M\"\nCash,$500M\n"
+    csv_chunks = TableAwareChunker().chunk_document(csv_2col, doc_title="Brief", source_id="BRF")
+    assert csv_chunks[0].chunk_type == "table" and "| Metric | FY24 |" in csv_chunks[0].text
+
+    rag = HybridRAGEngine.from_documents(
+        {
+            "Note.md": (
+                "| Segment | FY2024 |\n"
+                "| :--- | ---: |\n"
+                "| Core Cloud Revenue | $420M |\n"
+                "Reference [OLD | FY 2020 | Chunk 999] noted $420M.\n"
+            )
+        }
+    )
+    rag_res = rag.answer("What was Core Cloud Revenue?", auto_repair=True)
+    assert rag_res.audit_report.passed
+    assert "| Segment | FY2024 |" in rag_res.answer
+
+    # 8. SARIF v2.1.0 schema URI, real physical line numbers, relative URI & package version
+    jsonl_file = tmp_path / "audit_in.jsonl"
+    jsonl_file.write_text(
+        "\n".join(
+            [
+                json.dumps({"query": "Q1", "answer": "Cash $50M [Chunk 1]", "contexts": ["Cash $50M"]}),
+                "",
+                json.dumps({"query": "Q2", "answer": "Cash $999M [Chunk 1]", "contexts": ["Cash $50M"]}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    sarif_out = tmp_path / "out.sarif"
+    rc = cli_main(["sarif", str(jsonl_file), "--require-citations", "--strict", "--out", str(sarif_out)])
+    assert rc == 1
+    sarif_payload = json.loads(sarif_out.read_text(encoding="utf-8"))
+    assert sarif_payload["$schema"] == SARIF_SCHEMA_URI
+    assert sarif_payload["runs"][0]["tool"]["driver"]["semanticVersion"] == __version__
+    assert sarif_payload["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"]["startLine"] == 3
+

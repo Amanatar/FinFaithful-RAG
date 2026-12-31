@@ -14,7 +14,7 @@ from numeric_verifier import (  # noqa: E402
     verify_numeric_grounding,
 )
 from generator import query_aware_trim_chunk, verify_citations  # noqa: E402
-from benchmarks import BENCHMARK_120_DATA, validate_sec_10k_benchmark_120  # noqa: E402
+from sec_benchmark import BENCHMARK_120_DATA, validate_sec_10k_benchmark_120  # noqa: E402
 from xbrl_lookup import query_xbrl_facts  # noqa: E402
 
 

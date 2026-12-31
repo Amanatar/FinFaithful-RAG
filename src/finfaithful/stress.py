@@ -8,7 +8,6 @@ from typing import Any, Dict, List
 
 from finfaithful.auditor import AuditEngine
 from finfaithful.chunker import TableAwareChunker
-from finfaithful.rag import HybridRAGEngine
 
 
 @dataclass
@@ -29,6 +28,8 @@ def _yoy(curr: float, prev: float) -> float:
 
 def run_stress_suite() -> Dict[str, Any]:
     """Execute 12 deterministic financial RAG verification & self-healing stress tests offline."""
+    from finfaithful.rag import HybridRAGEngine
+
     t0 = time.perf_counter()
     auditor = AuditEngine(rel_tol=0.02, require_citations=True)
     cases: List[StressCaseResult] = []
@@ -55,7 +56,6 @@ def run_stress_suite() -> Dict[str, Any]:
             )
         )
 
-    # 1. GAAP Parenthetical Negative
     r1 = auditor.audit(
         query="What were restructuring charges?",
         answer="Restructuring charges were -$1,250 million [Chunk 1].",
@@ -63,7 +63,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("GAAP parenthetical loss match", "Accounting", True, r1.passed, r1.grade, r1.latency_ms, "$(1,250) <-> -$1,250")
 
-    # 2. Accounting Sign-Flip Rejection
     r2 = auditor.audit(
         query="What was net income?",
         answer="Net profit reached +$1,250 million [Chunk 1].",
@@ -71,7 +70,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Sign-flip fabrication block", "Accounting", False, r2.passed, r2.grade, r2.latency_ms, "Rejects +$1,250 when context shows $(1,250)")
 
-    # 3. Scale Normalization ($M <-> $B)
     r3 = auditor.audit(
         query="What was cash?",
         answer="Unrestricted cash totaled $11.40 billion [Chunk 1].",
@@ -79,7 +77,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Million-to-billion scaling", "Scale", True, r3.passed, r3.grade, r3.latency_ms, "$11,400M <-> $11.40B")
 
-    # 4. Trillion <-> Billion Scale
     r4 = auditor.audit(
         query="What was market cap?",
         answer="Equity value surpassed $3.20 trillion [Chunk 1].",
@@ -87,7 +84,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Billion-to-trillion scaling", "Scale", True, r4.passed, r4.grade, r4.latency_ms, "$3,200B <-> $3.20T")
 
-    # 5. Basis Points <-> Percentage Equivalence
     r5 = auditor.audit(
         query="How much did net interest margin move?",
         answer="Net interest margin expanded by 150 bps year-over-year [Chunk 1].",
@@ -95,7 +91,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Basis points <-> percent", "Rates", True, r5.passed, r5.grade, r5.latency_ms, "150 bps <-> 1.50%")
 
-    # 6. Derived YoY Math Lineage
     yoy_val = _yoy(48.2, 42.1)
     r6 = auditor.audit(
         query="What was YoY revenue growth?",
@@ -105,7 +100,6 @@ def run_stress_suite() -> Dict[str, Any]:
     has_derived = any(t.match_type in ("derived_yoy_or_ratio", "exact") for t in r6.claim_traces)
     record("Derived YoY math proof", "Lineage", True, r6.passed and has_derived, r6.grade, r6.latency_ms, f"+{yoy_val}% derived trace")
 
-    # 7. Cross-Company Comparative Delta
     r7 = auditor.audit(
         query="Compare gross margins across CoA and CoB.",
         answer="CoB margin of 69.8% outperformed CoA margin of 46.2% by 23.6% [Chunk 1] [Chunk 2].",
@@ -116,7 +110,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Cross-chunk comparative delta", "Lineage", True, r7.passed, r7.grade, r7.latency_ms, "69.8 - 46.2 = 23.6 across chunks")
 
-    # 8. Parametric Leak Rejection
     r8 = auditor.audit(
         query="What were Services net sales?",
         answer="Services net sales were $96,169 million [Chunk 1].",
@@ -124,7 +117,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Stale parametric leak block", "Guardrail", False, r8.passed, r8.grade, r8.latency_ms, "Catches stale $96,169M vs $123,301M")
 
-    # 9. Phantom Citation Trap
     r9 = auditor.audit(
         query="What was R&D?",
         answer="R&D expense was $4,610 million [Chunk 99].",
@@ -132,7 +124,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Phantom citation rejection", "Guardrail", False, r9.passed, r9.grade, r9.latency_ms, "Catches [Chunk 99] not in evidence")
 
-    # 10. Adversarial Future Guidance Trap (Must Abstain)
     r10 = auditor.audit(
         query="What is FY 2029 revenue guidance?",
         answer="Company guides to $4,610 million in FY 2029 [Chunk 1].",
@@ -140,7 +131,6 @@ def run_stress_suite() -> Dict[str, Any]:
     )
     record("Adversarial future trap guard", "Abstention", False, r10.passed, r10.grade, r10.latency_ms, "Rejects answer that fails to abstain on FY 2029")
 
-    # 11. Table Header Replication + Acronym Retrieval (`capex` -> `Capital Expenditures`)
     md = (
         "# Supplement\n\n"
         "| Line Item | FY2024 | FY2023 |\n"
@@ -157,7 +147,6 @@ def run_stress_suite() -> Dict[str, Any]:
     capex_ok = r11.audit_report.passed and ("1,150" in r11.answer)
     record("Acronym retrieval + table header", "Retrieval", True, capex_ok, r11.audit_report.grade, r11.retrieval_latency_ms, "capex -> Capital Expenditures ($1,150)")
 
-    # 12. Self-Healing Auto-Repair Loop
     t_rep = time.perf_counter()
     lying_engine = HybridRAGEngine(
         chunks=engine.chunks,

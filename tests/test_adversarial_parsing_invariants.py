@@ -1,8 +1,14 @@
 """Adversarial parsing invariants, GAAP accounting negative tests, chunk trimmer & XBRL guards."""
 
-from generator import query_aware_trim_chunk
-from numeric_verifier import compute_verified_ratio, compute_verified_yoy, extract_numeric_claims, verify_numeric_grounding
-from xbrl_lookup import query_xbrl_facts
+import pytest
+
+from finfaithful.numeric import (
+    compute_verified_ratio,
+    compute_verified_yoy,
+    extract_numeric_claims,
+    verify_numeric_grounding,
+)
+from finfaithful.sec_parser import query_aware_trim_chunk
 
 
 def test_gaap_parenthetical_negative_normalization_and_scale():
@@ -43,7 +49,6 @@ def test_deterministic_financial_calculators_edge_cases():
 
 
 def test_query_aware_trimmer_preserves_giant_single_paragraph_and_tables():
-    # Regression guard against single-paragraph newline wipe bug
     header = "[Ticker: NVDA | FY: 2025 | Section: Item 7 | Chunk: 44]"
     giant_prose = " ".join(
         [
@@ -61,6 +66,9 @@ def test_query_aware_trimmer_preserves_giant_single_paragraph_and_tables():
 
 
 def test_xbrl_lookup_is_offline_deterministic_and_bounded():
+    pytest.importorskip("requests")
+    from xbrl_lookup import query_xbrl_facts
+
     out_a = query_xbrl_facts("What was AAPL revenue and net income in FY 2024?", tickers=["AAPL"])
     out_b = query_xbrl_facts("What was AAPL revenue and net income in FY 2024?", tickers=["AAPL"])
     assert out_a == out_b

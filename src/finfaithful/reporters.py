@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import html
 import json
-from typing import Any, Dict, List, Union
+import pathlib
+from typing import Any, Dict, List, Optional, Union
 
 from finfaithful.auditor import AuditReport, BatchAuditSummary
+
+SARIF_SCHEMA_URI = "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json"
 
 _SARIF_RULES = [
     {
@@ -39,17 +42,33 @@ _GRADE_TO_RULE = {
 }
 
 
+def _artifact_location(source_uri: str) -> Dict[str, str]:
+    cleaned = (source_uri or "eval_outputs.jsonl").replace("\\", "/")
+    p = pathlib.PurePosixPath(cleaned)
+    # Windows drive paths (`C:/...`) or POSIX `/...` must not declare %SRCROOT%
+    if p.is_absolute() or (len(cleaned) >= 2 and cleaned[1] == ":"):
+        return {"uri": pathlib.Path(source_uri).as_uri() if ":" in cleaned or cleaned.startswith("/") else cleaned}
+    return {"uri": cleaned, "uriBaseId": "%SRCROOT%"}
+
+
 def summary_to_sarif(
     summary: BatchAuditSummary,
     source_uri: str = "eval_outputs.jsonl",
-    version: str = "2.3.0",
+    version: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Convert a BatchAuditSummary into GitHub Code Scanning SARIF v2.1.0 JSON."""
+    if version is None:
+        from finfaithful import __version__
+
+        version = __version__
+
+    artifact_loc = _artifact_location(source_uri)
     results: List[Dict[str, Any]] = []
     for idx, fail in enumerate(summary.failures, 1):
         grade = str(fail.get("grade", "UNGROUNDED_NUMERIC_LEAK"))
         rule_id = _GRADE_TO_RULE.get(grade, "FF001")
         reasons = "; ".join(fail.get("reasons") or []) or grade
+        start_line = max(1, int(fail.get("source_line") or idx))
         msg = (
             f"[{grade}] Query: {fail.get('query', '')!r} | "
             f"Reasons: {reasons} | "
@@ -64,8 +83,8 @@ def summary_to_sarif(
                 "locations": [
                     {
                         "physicalLocation": {
-                            "artifactLocation": {"uri": source_uri, "uriBaseId": "%SRCROOT%"},
-                            "region": {"startLine": idx},
+                            "artifactLocation": artifact_loc,
+                            "region": {"startLine": start_line},
                         }
                     }
                 ],
@@ -78,7 +97,7 @@ def summary_to_sarif(
         )
 
     return {
-        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+        "$schema": SARIF_SCHEMA_URI,
         "version": "2.1.0",
         "runs": [
             {
@@ -122,15 +141,16 @@ def summary_to_markdown(summary: BatchAuditSummary, title: str = "FinFaithful Gu
                 "",
                 "### Failed Guardrail Items",
                 "",
-                "| # | Grade | Query | Ungrounded Claims | Phantom Citations |",
+                "| Line | Grade | Query | Ungrounded Claims | Phantom Citations |",
                 "| :---: | :--- | :--- | :--- | :--- |",
             ]
         )
         for idx, fail in enumerate(summary.failures[:25], 1):
+            line_no = fail.get("source_line") or idx
             q = str(fail.get("query", "")).replace("|", "/")[:80]
             ug = ", ".join(fail.get("ungrounded_claims") or []) or "—"
             ph = ", ".join(fail.get("phantom_citations") or []) or "—"
-            lines.append(f"| {idx} | `{fail.get('grade')}` | {q} | `{ug}` | `{ph}` |")
+            lines.append(f"| {line_no} | `{fail.get('grade')}` | {q} | `{ug}` | `{ph}` |")
     return "\n".join(lines)
 
 
