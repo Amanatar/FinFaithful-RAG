@@ -7,13 +7,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/finfaithful
     permissions:
-      id-token: write
       contents: read
     steps:
       - name: Checkout repository
@@ -29,17 +25,25 @@ jobs:
           python -m pip install --upgrade pip
           pip install build twine ruff pytest
 
-      - name: Verify Tag Version Parity and Core Tests Before Release
+      - name: Verify Tag-to-Version Parity, Lint & Core Zero-API Tests
         run: |
           pip install -e ".[dev]"
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            TAG_VER="${GITHUB_REF_NAME#v}"
-            PKG_VER="$(python -c 'import finfaithful; print(finfaithful.__version__)')"
-            if [ "$TAG_VER" != "$PKG_VER" ]; then
-              echo "Tag v$TAG_VER does not match package version $PKG_VER"
-              exit 1
-            fi
-          fi
+          python - <<'PY'
+          import os
+          import pathlib
+          import re
+          import finfaithful
+
+          toml_text = pathlib.Path("pyproject.toml").read_text(encoding="utf-8")
+          m = re.search(r'^version\s*=\s*"([^"]+)"', toml_text, re.MULTILINE)
+          assert m, "Could not parse version from pyproject.toml"
+          toml_ver = m.group(1)
+          assert finfaithful.__version__ == toml_ver, f"{finfaithful.__version__} != {toml_ver}"
+          if os.environ.get("GITHUB_REF_TYPE") == "tag":
+              tag_ver = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+              assert tag_ver == toml_ver, f"Tag v{tag_ver} != pyproject.toml version {toml_ver}"
+          print(f"Verified version parity: {toml_ver}")
+          PY
           ruff check .
           python -m pytest tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v3_intelligence_and_repair.py -v
           finfaithful stress-test
@@ -49,16 +53,19 @@ jobs:
           python -m build
           python -m twine check dist/*
           python - <<'PY'
-          import tarfile, zipfile
-          whl = next(__import__("pathlib").Path("dist").glob("*.whl"))
+          import pathlib
+          import tarfile
+          import zipfile
+
+          whl = next(pathlib.Path("dist").glob("*.whl"))
           with zipfile.ZipFile(whl) as zf:
               names = zf.namelist()
-          bad = [n for n in names if n.startswith(("tests/", "benchmarks/", "artifacts/", "numeric_verifier.py", "sec_parser.py"))]
+          bad = [n for n in names if not n.startswith(("finfaithful/", "finfaithful-"))]
           assert not bad, f"Unexpected wheel entries: {bad}"
-          tgz = next(__import__("pathlib").Path("dist").glob("*.tar.gz"))
+          tgz = next(pathlib.Path("dist").glob("*.tar.gz"))
           with tarfile.open(tgz, "r:gz") as tf:
               tnames = tf.getnames()
-          tbad = [n for n in tnames if "/artifacts/" in n or "/tests/" in n]
+          tbad = [n for n in tnames if "/artifacts/" in n or "/tests/" in n or "/sec_benchmark/" in n]
           assert not tbad, f"Unexpected sdist entries: {tbad}"
           print(f"Verified clean wheel ({len(names)} entries) & sdist ({len(tnames)} entries)")
           PY
@@ -71,7 +78,9 @@ jobs:
           /tmp/clean-wheel-venv/bin/pip install "$WHEEL_PATH"
           cd /tmp
           /tmp/clean-wheel-venv/bin/python - <<'PY'
-          import json, pathlib, sys
+          import json
+          import pathlib
+          import sys
           import finfaithful
           from finfaithful import AuditEngine
 
@@ -82,6 +91,7 @@ jobs:
               contexts=["Cash stood at $11,400 million."],
           )
           assert rep.passed and rep.grade == "GROUNDED"
+          assert finfaithful.__version__ == "2.4.0"
           forbidden = {"numpy", "pandas", "rank_bm25", "sklearn", "openai", "torch"}
           loaded = forbidden & set(sys.modules)
           assert not loaded, f"AuditEngine pulled heavy modules: {loaded}"
@@ -100,6 +110,28 @@ jobs:
           test "$rc" -eq 1
           /tmp/clean-wheel-venv/bin/finfaithful benchmark
           /tmp/clean-wheel-venv/bin/finfaithful stress-test
+
+      - name: Upload Build Artifacts for Publish Job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-distributions
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    environment:
+      name: pypi
+      url: https://pypi.org/p/finfaithful
+    permissions:
+      id-token: write
+    steps:
+      - name: Download Built Distribution Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-distributions
+          path: dist/
 
       - name: Publish Package via PyPI Trusted Publishing (OIDC)
         uses: pypa/gh-action-pypi-publish@release/v1

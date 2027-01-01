@@ -186,14 +186,14 @@ Evaluated across all **150 `OPEN_SOURCE` [PatronusAI/financebench](https://huggi
 | Adversarial / Conversion Benchmark (Real SEC Evidence Pages) | Verified Result | Eligible / Skipped | Notes |
 | :--- | :---: | :---: | :--- |
 | **LLM API Calls Used** | **0** | `150` filings (`0` remote calls) | Pure deterministic CPU execution (`29.17 s` total wall time) |
-| **GAAP Negative Recognition (`$(x) -> -$x`)** | **100.0%** | `108/108` (`42` skipped) | Tested strictly on filings containing natural accounting negatives |
+| **GAAP Negative Recognition (`$(x) -> -$x`)** | **100.00%** | `108/108` (`42` skipped) | Tested strictly on filings containing natural accounting negatives |
 | **GAAP Sign-Flip Trap Catch (`+$x` on `$(x)`)** | **87.96%** | `95/108` (`42` skipped) | `13` full-page collisions where genuine `+x` (or ±2% sibling row) exists elsewhere on the SEC page |
-| **Scale Equivalence (`$M <-> $B <-> $T`)** | **100.0%** | `100/100` (`50` skipped) | Cross-unit normalization verified in canonical USD |
-| **Scale-Mismatch Trap Catch (`1000x`, `$M` vs `$B`/`$T`)** | **100.0%** | `100/100` (`50` skipped) | Same-mantissa magnitude errors rejected against full evidence pages |
-| **Basis-Point Equivalence (`bps <-> %`)** | **100.0%** | `41/41` (`109` skipped) | Bidirectionally verifies real `%` table rows against `bps` |
+| **Scale Equivalence (`$M <-> $B <-> $T`)** | **100.00%** | `100/100` (`50` skipped) | Cross-unit normalization verified in canonical USD |
+| **Scale-Mismatch Trap Catch (`1000x`, `$M` vs `$B`/`$T`)** | **100.00%** | `100/100` (`50` skipped) | Same-mantissa magnitude errors rejected against full evidence pages |
+| **Basis-Point Equivalence (`bps <-> %`)** | **100.00%** | `41/41` (`109` skipped) | Bidirectionally verifies real `%` table rows against `bps` |
 | **Basis-Point Slip Catch (`10x` conversion error)** | **97.56%** | `40/41` (`109` skipped) | `1` full-page collision against derived segment percentage delta |
 | **Reference Answer Literal Numeric Match** | **76.52%** | `88/115` (`35` skipped) | `34` qualitative Yes/No + `1` `gold = $0` row skipped transparently; remaining misses reflect multi-page arithmetic |
-| **CPU Latency per Filing (`TableAwareChunker` + full-page audits)** | **87.68 ms** median | `924.16 ms` P95 | End-to-end across `3.02` mean chunks/filing (single `AuditEngine.audit()` call runs in `<1 ms`) |
+| **CPU Latency per Filing (`TableAwareChunker` + full-page audits)** | **87.675 ms** median | `924.162 ms` P95 | End-to-end across `3.02` mean chunks/filing (single `AuditEngine.audit()` call runs in `<1 ms`) |
 
 ---
 
