@@ -4,6 +4,7 @@
 
 <div align="center">
 
+[![PyPI version](https://img.shields.io/pypi/v/finfaithful.svg)](https://pypi.org/project/finfaithful/)
 [![CI Verified](https://github.com/Amanatar/FinFaithful-RAG/actions/workflows/ci-verify.yml/badge.svg)](https://github.com/Amanatar/FinFaithful-RAG/actions)
 [![Hugging Face Spaces](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Spaces-blue)](https://huggingface.co/spaces/Amanatar/FinFaithful-RAG)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
@@ -22,7 +23,7 @@ Generic RAG evaluators miss financial failure modes: accounting parentheses like
 ### 1. Install the Lightweight SDK & CLI
 
 ```bash
-# Lightweight zero-API SDK & CLI (zero torch, faiss, pandas, or LLM client imports for AuditEngine)
+# Lightweight zero-API SDK & CLI (v2.4.0 — 53.3 KB wheel; zero torch, faiss, pandas, or LLM imports for AuditEngine)
 pip install finfaithful
 
 # Optional extras for OpenAI/Groq generation or full SEC EDGAR FAISS benchmark runners
