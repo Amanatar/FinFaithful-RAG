@@ -15,7 +15,7 @@ _SARIF_RULES = [
     {
         "id": "FF001",
         "name": "UngroundedNumericLeak",
-        "shortDescription": {"text": "LLM response emitted ungrounded numeric figures not supported by retrieved context."},
+        "shortDescription": {"text": "LLM response emitted ungrounded or refuted numeric figures conflicting with context."},
         "defaultConfiguration": {"level": "error"},
         "helpUri": "https://github.com/Amanatar/FinFaithful-RAG",
     },
@@ -45,10 +45,23 @@ _GRADE_TO_RULE = {
 def _artifact_location(source_uri: str) -> Dict[str, str]:
     cleaned = (source_uri or "eval_outputs.jsonl").replace("\\", "/")
     p = pathlib.PurePosixPath(cleaned)
-    # Windows drive paths (`C:/...`) or POSIX `/...` must not declare %SRCROOT%
     if p.is_absolute() or (len(cleaned) >= 2 and cleaned[1] == ":"):
         return {"uri": pathlib.Path(source_uri).as_uri() if ":" in cleaned or cleaned.startswith("/") else cleaned}
     return {"uri": cleaned, "uriBaseId": "%SRCROOT%"}
+
+
+def _compact_trace_props(trace: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "claim": trace.get("claim"),
+        "verdict": trace.get("verdict"),
+        "match_type": trace.get("match_type"),
+        "row_label": trace.get("row_label"),
+        "col_header": trace.get("col_header"),
+        "table_id": trace.get("table_id"),
+        "formula_str": trace.get("formula_str"),
+        "expected_value": trace.get("expected_value"),
+        "conflict_reason": trace.get("conflict_reason"),
+    }
 
 
 def summary_to_sarif(
@@ -56,7 +69,7 @@ def summary_to_sarif(
     source_uri: str = "eval_outputs.jsonl",
     version: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Convert a BatchAuditSummary into GitHub Code Scanning SARIF v2.1.0 JSON."""
+    """Convert a BatchAuditSummary into GitHub Code Scanning SARIF v2.1.0 JSON with cell provenance."""
     if version is None:
         from finfaithful import __version__
 
@@ -69,11 +82,23 @@ def summary_to_sarif(
         rule_id = _GRADE_TO_RULE.get(grade, "FF001")
         reasons = "; ".join(fail.get("reasons") or []) or grade
         start_line = max(1, int(fail.get("source_line") or idx))
+
+        traces = fail.get("claim_traces") or []
+        cell_notes: List[str] = []
+        for tr in traces:
+            if not tr.get("grounded"):
+                loc_tag = f"{tr.get('row_label') or '-'} | {tr.get('col_header') or '-'}"
+                exp_tag = f" expected={tr.get('expected_value')}" if tr.get("expected_value") else ""
+                formula_tag = f" formula={tr.get('formula_str')}" if tr.get("formula_str") else ""
+                cell_notes.append(f"{tr.get('claim')}[{tr.get('verdict')}: {loc_tag}{exp_tag}{formula_tag}]")
+
+        prov_suffix = f" | CellProvenance: {cell_notes}" if cell_notes else ""
         msg = (
             f"[{grade}] Query: {fail.get('query', '')!r} | "
             f"Reasons: {reasons} | "
             f"Ungrounded: {fail.get('ungrounded_claims', [])} | "
             f"Phantom citations: {fail.get('phantom_citations', [])}"
+            f"{prov_suffix}"
         )
         results.append(
             {
@@ -92,6 +117,8 @@ def summary_to_sarif(
                     "grade": grade,
                     "ungrounded_claims": fail.get("ungrounded_claims", []),
                     "phantom_citations": fail.get("phantom_citations", []),
+                    "verdict_counts": fail.get("verdict_counts", {}),
+                    "claim_provenance": [_compact_trace_props(t) for t in traces],
                 },
             }
         )
@@ -182,15 +209,15 @@ def render_html_report(
         trace_rows = "".join(
             f"<tr>"
             f"<td class='mono'>{html.escape(str(t.get('claim', '')))}</td>"
-            f"<td><span class='pill {'ok' if t.get('grounded') else 'bad'}'>{'GROUNDED' if t.get('grounded') else 'LEAK'}</span></td>"
+            f"<td><span class='pill {'ok' if t.get('grounded') else 'bad'}'>{html.escape(str(t.get('verdict') or ('GROUNDED' if t.get('grounded') else 'UNVERIFIED')))}</span></td>"
             f"<td class='mono'>{html.escape(str(t.get('match_type', '')))}</td>"
-            f"<td class='mono'>{html.escape(str(t.get('source_chunk_id') or '-'))}</td>"
-            f"<td>{html.escape(str(t.get('derivation') or '-'))}</td>"
+            f"<td class='mono'>{html.escape(str(t.get('row_label') or '-'))} | {html.escape(str(t.get('col_header') or '-'))}</td>"
+            f"<td>{html.escape(str(t.get('formula_str') or t.get('derivation') or '-'))}</td>"
             f"</tr>"
             for t in traces
         )
         traces_block = (
-            f"<table><thead><tr><th>Claim</th><th>Status</th><th>Match Type</th><th>Chunk</th><th>Mathematical / Provenance Trace</th></tr></thead>"
+            f"<table><thead><tr><th>Claim</th><th>Verdict</th><th>Match Type</th><th>Cell (Row | Period)</th><th>Formula / Provenance Trace</th></tr></thead>"
             f"<tbody>{trace_rows}</tbody></table>"
             if trace_rows
             else "<p class='muted'>No numeric claims extracted in response.</p>"
@@ -237,7 +264,7 @@ def render_html_report(
     <header>
       <div class="mono" style="color:#34d399;">FINFAITHFUL GUARDRAIL TRACE</div>
       <h1>{html.escape(title)}</h1>
-      <p class="muted">Zero-API deterministic financial numeric, GAAP, citation, and formula lineage verification.</p>
+      <p class="muted">Zero-API deterministic TableCell, DerivationDAG, GAAP, and citation verification.</p>
     </header>
     <div class="kpis">
       <div class="kpi"><div class="muted">Audited Items</div><div style="font-size:24px;font-weight:700;">{passed} / {total}</div></div>

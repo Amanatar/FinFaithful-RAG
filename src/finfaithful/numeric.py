@@ -1,9 +1,9 @@
 """
-FinFaithful-RAG: Deterministic Post-Generation Numeric Grounding Verifier & Calculator.
+FinFaithful-RAG: Deterministic Numeric Claim Extractor, Scale Resolver & Tiered Tolerances.
 
-Mitigates parametric memory leakage (e.g., SEC_BENCH_002 generating stale memorized figures
-instead of retrieved chunk numbers), GAAP parenthetical sign-flips, scale/unit swaps
-($M vs $B vs $T, bps vs %), and eliminates LLM mental-arithmetic drift on YoY % / ratios.
+Mitigates parametric memory leakage, GAAP parenthetical sign-flips, scale/unit swaps
+($M vs $B vs $T, bps vs %), and enforces tiered precision tolerances (`literal` 0.15% / half-ULP
+vs `derived` 1.0% / 0.15pp).
 """
 
 from __future__ import annotations
@@ -48,12 +48,11 @@ _NUM_PATTERN = re.compile(
     r"|\s*([TBMKtbmk])(?![A-Za-z0-9_-]))?"
 )
 
-# Scrub metadata/reference/date identifiers before numeric auditing
 _STRIP_CITATIONS = re.compile(r"\[[^\]]+\]")
 _MONTH_DATE_RE = re.compile(
     r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
     r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
-    r"\.?\s+(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?(?:\s*,\s*(?:19|20)\d{2})?(?!\s*%)\b"
+    r"(?:\.?\s+(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?(?:\s*,\s*(?:19|20)\d{2})?(?!\s*%)\b|['’]\d{2}\b)"
 )
 _ISO_DATE_RE = re.compile(r"\b(?:19|20)\d{2}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/(?:19|20)?\d{2}\b")
 _ITEM_REF = re.compile(
@@ -62,10 +61,13 @@ _ITEM_REF = re.compile(
 )
 _FORM_REF = re.compile(r"\b10-?[KQ]\b|\b8-?K\b|\b20-?F\b|\bFY\s*(?:19|20)?\d{2}\b", re.IGNORECASE)
 _COMPANY_3M_RE = re.compile(
-    r"(?<![$€£¥₹])\b3M(?=(?:'s)?\s+(?:Company|Corp|Corporation|common|shareholders|business|overall|reported|posted|net|operating|consolidated)\b)"
+    r"(?<![$€£¥₹\d.])\b3M(?=(?:'s|\s*(?:Company|Corp|Corporation|common|shareholders|business|overall|reported|posted|net|operating|consolidated|was|is|had|has|in|for|by|name|as|at|segment|uses|cost|product|products|sales|group|brand|revenue|employees|operations|global|manufacturing|industrial)\b)|'s)"
+)
+# Bullet list coupon rate like "\n-1.500% Notes due 2026" is a markdown list dash, not negative yield
+_BULLET_RATE_RE = re.compile(
+    r"(?m)^-\s*(?=\d+(?:\.\d+)?\s*(?:%|percent)\s+(?:Notes|Senior|Bonds|Debentures|Subordinated|Convertible|equity|stake|share|interest|ownership|due\b))"
 )
 
-# Parenthetical GAAP negatives like ($1,234), $(1,234), ($ 1,234), (4.2%), (14.2)
 _PAREN_NEG_DOLLAR = re.compile(
     r"([$€£¥₹])\(\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
     r"(%|bps|basis\s+points?|percent|percentage|trillions?|billions?|millions?|thousands?|tn|bn|mn|T|B|M|K|t|b|m|k)?\s*\)",
@@ -79,11 +81,16 @@ _PAREN_NEG_INNER = re.compile(
 
 _PAREN_EXEMPT_PREFIX_RE = re.compile(
     r"\b(?:note|notes|item|items|asc|topic|fasb|rule|section|subsection|clause|paragraph|"
-    r"footnote|exhibit|schedule|part|article|chapter|step|case|fig|figure|table|page|pp?|see)\s*$",
+    r"footnote|exhibit|schedule|part|article|chapter|step|case|fig|figure|table|page|pp?|see|approx\.?|roughly)\s*$",
     re.IGNORECASE,
 )
 _PAREN_LOSS_PREFIX_RE = re.compile(
-    r"(?:net\s+loss|operating\s+loss|loss\s+of|deficit\s+of|expense\s+of|charge\s+of)\s*$",
+    r"(?:net\s+loss|operating\s+loss|loss\s+of|deficit\s+of|expense\s+of|charge\s+of|outflow\s+of)\s*$",
+    re.IGNORECASE,
+)
+_ENUM_LIST_MARKER_RE = re.compile(r"(?m)^[ \t]*-?\d+[.)](?=[ \t]+[A-Za-z])")
+_INLINE_PAREN_ENUM_RE = re.compile(
+    r"\([1-9]\)(?=[ \t]+(?!(?:million|millions|billion|billions|thousand|thousands|trillion|trillions|percent|bps|basis|mn|bn|tn)\b)[A-Za-z]{2,})",
     re.IGNORECASE,
 )
 _NON_LIST_UNIT_AFTER_RE = re.compile(
@@ -99,43 +106,82 @@ _PREC_RESTATEMENT_RE = re.compile(
 )
 
 _CHUNK_SCALE_HDR_RE = re.compile(
-    r"\(\s*(?:[$€£¥₹]|dollars?|amounts?|usd|eur|euros?|gbp|pounds?)?\s*in\s+(?:[$€£¥₹]\s*)?(thousands?|millions?|billions?|trillions?)\b[^()]{0,45}\)"
+    r"\(\s*(?:[$€£¥₹]|dollars?|amounts?|usd|eur|euros?|gbp|pounds?)?\s*(?:\band\s+shares\s+)?(?:in\s*)?(?:[$€£¥₹]\s*)?(thousands?|millions?|billions?|trillions?)\b[^()]{0,55}\)"
     r"|\(\s*(Thousands|Millions|Billions)\s*(?:,\s*except[^()]*)?\)"
-    r"|\(\s*(?:in\s+)?[$€£¥₹]\s*(thousands?|millions?|billions?)\s*\)",
+    r"|\(\s*(?:in\s*)?[$€£¥₹]\s*(thousands?|millions?|billions?)\s*\)"
+    r"|^[ \t]*(?:[$€£¥₹]|dollars?|amounts?|usd|eur|euros?|gbp|pounds?)?[ \t]*in[ \t]+(?:[$€£¥₹][ \t]*)?(thousands?|millions?|billions?|trillions?)\b[^\n]{0,55}$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_QUERY_UNIT_RE = re.compile(
+    r"\b(?:in|answer\s+in|expressed\s+in)\s+(?:US\s+dollars|USD|\$)\s*(thousands?|millions?|billions?|trillions?)\b",
     re.IGNORECASE,
 )
-_PER_SHARE_LINE_RE = re.compile(r"\b(?:per\s+(?:share|diluted|basic|unit)|eps|par\s+value)\b", re.IGNORECASE)
+_UNIT_DENOM_RE = re.compile(r"\b(?:per|to\s+generate|for\s+every)\s+\$1(?=\s+(?:of|in)\b)", re.IGNORECASE)
+_DURATION_PHRASE_RE = re.compile(r"\b(?:the\s+)?(?:3|6|9|12)[- ]months?\s+(?:ended|period)\b", re.IGNORECASE)
+_PER_SHARE_LINE_RE = re.compile(r"\b(?:per\s+(?:share|diluted|basic|unit)|eps|par\s+value|cents\))\b", re.IGNORECASE)
+
+
+def find_scale_regions(text: str) -> List[Tuple[int, Optional[float], str]]:
+    """Scan an entire chunk/filing page for `(char_offset, unit_scale, currency)` table preambles."""
+    regions: List[Tuple[int, Optional[float], str]] = []
+    if not text:
+        return regions
+    low_all = text.lower()
+    if "thousand" not in low_all and "million" not in low_all and "billion" not in low_all and "trillion" not in low_all:
+        return regions
+    for m in _CHUNK_SCALE_HDR_RE.finditer(text):
+        unit_tok = (m.group(1) or m.group(2) or m.group(3) or m.group(4) or "").lower()
+        if m.group(2) and m.group(2)[0].islower():
+            continue
+        scale = _SCALE_UNITS.get(unit_tok)
+        snippet = m.group(0)
+        curr = ""
+        for sym, code in _CURRENCY_MAP.items():
+            if sym in snippet:
+                curr = code
+                break
+        if not curr and re.search(r"\b(?:dollars?|usd)\b", snippet, re.IGNORECASE):
+            curr = "USD"
+        elif not curr and re.search(r"\beuros?\b", snippet, re.IGNORECASE):
+            curr = "EUR"
+        elif not curr and re.search(r"\bpounds?\b", snippet, re.IGNORECASE):
+            curr = "GBP"
+        if scale is not None:
+            regions.append((m.start(), scale, curr))
+    return regions
 
 
 def detect_chunk_scale_and_currency(text: str) -> Tuple[Optional[float], str]:
-    """Detect table-level scale factor (e.g. `($ in millions)` -> 1e6) and currency."""
-    implied_scale: Optional[float] = None
-    implied_curr = ""
-    head = (text or "")[:1200]
-    m = _CHUNK_SCALE_HDR_RE.search(head)
-    if m:
-        unit_tok = (m.group(1) or m.group(2) or m.group(3) or "").lower()
-        # Reject lowercase parenthetical `millions` unless preceded by `$`/`in `/`Dollars`/`Amounts` or capitalized
-        if m.group(2) and m.group(2)[0].islower():
-            pass
+    """Detect primary table-level scale factor (e.g. `($ in millions)` -> 1e6) anywhere in text."""
+    regions = find_scale_regions(text)
+    if regions:
+        return regions[0][1], regions[0][2]
+    return None, ""
+
+
+def scale_for_offset(regions: List[Tuple[int, Optional[float], str]], offset: int) -> Tuple[Optional[float], str]:
+    """Return active `(unit_scale, currency)` for a character offset within a document/chunk."""
+    if not regions:
+        return None, ""
+    chosen = regions[0]
+    for reg in regions:
+        if reg[0] <= offset:
+            chosen = reg
         else:
-            implied_scale = _SCALE_UNITS.get(unit_tok)
-        snippet = m.group(0)
-        for sym, code in _CURRENCY_MAP.items():
-            if sym in snippet:
-                implied_curr = code
-                break
-        if not implied_curr and re.search(r"\b(?:dollars?|usd)\b", snippet, re.IGNORECASE):
-            implied_curr = "USD"
-        elif not implied_curr and re.search(r"\beuros?\b", snippet, re.IGNORECASE):
-            implied_curr = "EUR"
-        elif not implied_curr and re.search(r"\bpounds?\b", snippet, re.IGNORECASE):
-            implied_curr = "GBP"
-    return implied_scale, implied_curr
+            break
+    return chosen[1], chosen[2]
+
+
+def detect_query_unit_and_currency(query: str) -> Tuple[Optional[float], str]:
+    """Detect explicit answer unit instructions like `(in USD millions)` or `Answer in USD billions`."""
+    m = _QUERY_UNIT_RE.search(query or "")
+    if not m:
+        return None, ""
+    scale = _SCALE_UNITS.get(m.group(1).lower())
+    return scale, ("USD" if scale is not None else "")
 
 
 def _to_float_variants(raw_num: str, unit: str = "") -> List[float]:
-    """Convert raw numeric string + optional unit into base value."""
     cleaned = re.sub(r"[$€£¥₹,\s]", "", raw_num)
     try:
         val = float(cleaned)
@@ -147,15 +193,26 @@ def _to_float_variants(raw_num: str, unit: str = "") -> List[float]:
     return [val]
 
 
+def _replace_preserving_len(pattern: re.Pattern[str], text: str) -> str:
+    return pattern.sub(lambda m: " " * len(m.group(0)), text)
+
+
 def _normalize_accounting_negatives(text: str) -> str:
     """
-    Convert genuine parenthetical GAAP negatives (`($1,234)`, `$(1,234)`, `($ 1,234)`, `(4.25%)`,
-    `(14.2)`) and spaced signs (`- $1,250`, `$\\n1,671`) into signed tokens while preserving prose
-    references (`Note (1)`, `Item (3)`, `ASC (606)`), standalone years (`(2014)`, `(2036)`), and
-    list enumerations (`(1) usual ...`).
+    Convert parenthetical GAAP negatives (`($1,234)`, `$(1,234)`, `($ 1,234)`, `(4.25%)`, `(14.2)`)
+    into signed tokens while preserving prose references (`Note (1)`, `Item (3)`, `(2014)`),
+    list enumerations (`(1) usual`), appositive restatements (`$123.3B`), and prose commentary
+    amounts (`in FY 2023 ($1.8 bn)`).
     """
-    out = re.sub(r"([$€£¥₹])[ \t\r\n]+(?=\d|\()", r"\1", text or "")
-    out = re.sub(r"(?<![A-Za-z0-9_])([+-])[ \t\r\n]+(?=[$€£¥₹]?\d)", r"\1", out)
+    if not text:
+        return ""
+    out = _BULLET_RATE_RE.sub("", text) if "-" in text else text
+    if "$" in out or "€" in out or "£" in out or "¥" in out or "₹" in out:
+        out = re.sub(r"([$€£¥₹])[ \t\r\n]+(?=\d|\()", r"\1", out)
+    if "+" in out or "-" in out:
+        out = re.sub(r"(?<![A-Za-z0-9_])([+-])[ \t\r\n]+(?=[$€£¥₹]?\d)", r"\1", out)
+    if "(" not in out:
+        return out
     out = _PAREN_NEG_DOLLAR.sub(
         lambda m: f"-{m.group(1)}{m.group(2)}{('' if m.group(3) == '%' else ' ' + m.group(3)) if m.group(3) else ''}",
         out,
@@ -198,11 +255,17 @@ def _normalize_accounting_negatives(text: str) -> str:
                     if abs(p_pct - i_pct) <= 0.05 * max(p_pct, i_pct, 1e-6):
                         return match.group(0)
 
+        # Prose appositive inside normal English sentences e.g. "... in FY 2023 ($1.8 bn)."
+        in_table_cell = bool(re.search(r"\|\s*$", before) and re.match(r"^\s*\|", after))
+        if has_curr and unit.lower() in _SCALE_UNITS and not in_table_cell and not _PAREN_LOSS_PREFIX_RE.search(before):
+            recent_clause = before.rsplit("\n", 1)[-1].lower()
+            if not re.search(r"\b(?:loss|deficit|negative|charge|expense|used\s+for|outflow)\b", recent_clause):
+                return f"{inner}{' ' + unit if unit else ''}"
+
         if not has_curr and not unit and "." not in inner and "," not in inner and plain.isdigit():
             ival = int(plain)
             if 1950 <= ival <= 2099:
                 return match.group(0)
-            in_table_cell = bool(re.search(r"\|\s*$", before) and re.match(r"^\s*\|", after))
             if (
                 1 <= ival <= 30
                 and not in_table_cell
@@ -226,15 +289,29 @@ def extract_numeric_claims(
     track_line_context: bool = False,
 ) -> List[Dict[str, Any]]:
     """
-    Extract numeric claims from text while stripping citations, SEC form/Note/Item refs,
-    calendar dates, and bare fiscal calendar years (1950-2099).
+    Extract numeric claims while preserving source character spans `(start, end)`,
+    decimal precision (`decimals`), and normalized canonical values.
     """
-    scrubbed = _STRIP_CITATIONS.sub(" ", text or "")
-    scrubbed = _MONTH_DATE_RE.sub(" ", scrubbed)
-    scrubbed = _ISO_DATE_RE.sub(" ", scrubbed)
-    scrubbed = _ITEM_REF.sub(" ", scrubbed)
-    scrubbed = _FORM_REF.sub(" ", scrubbed)
-    scrubbed = _COMPANY_3M_RE.sub(" ", scrubbed)
+    if not text or not any(ch.isdigit() for ch in text):
+        return []
+    scrubbed = text
+    if "[" in scrubbed:
+        scrubbed = _replace_preserving_len(_STRIP_CITATIONS, scrubbed)
+    scrubbed = _replace_preserving_len(_ENUM_LIST_MARKER_RE, scrubbed)
+    if "(1)" in scrubbed and "(2)" in scrubbed:
+        scrubbed = _replace_preserving_len(_INLINE_PAREN_ENUM_RE, scrubbed)
+    scrubbed = _replace_preserving_len(_MONTH_DATE_RE, scrubbed)
+    if "-" in scrubbed or "/" in scrubbed:
+        scrubbed = _replace_preserving_len(_ISO_DATE_RE, scrubbed)
+    low_sc = scrubbed.lower()
+    if "month" in low_sc:
+        scrubbed = _replace_preserving_len(_DURATION_PHRASE_RE, scrubbed)
+    if "$1" in scrubbed:
+        scrubbed = _replace_preserving_len(_UNIT_DENOM_RE, scrubbed)
+    scrubbed = _replace_preserving_len(_ITEM_REF, scrubbed)
+    scrubbed = _replace_preserving_len(_FORM_REF, scrubbed)
+    if "3M" in scrubbed:
+        scrubbed = _replace_preserving_len(_COMPANY_3M_RE, scrubbed)
     scrubbed = _normalize_accounting_negatives(scrubbed)
 
     per_share_spans: List[Tuple[int, int]] = []
@@ -258,7 +335,6 @@ def extract_numeric_claims(
                 curr_code = code
                 break
 
-        # Gate lowercase single-letter suffix (t/b/m/k) to avoid false matches on bare prose tokens
         if short_unit and short_unit.islower() and not curr_code:
             unit = ""
 
@@ -269,15 +345,16 @@ def extract_numeric_claims(
             continue
 
         unit_norm = re.sub(r"\s+", " ", unit.strip().lower())
-        if not curr_code and not unit_norm and "." not in cleaned and "," not in cleaned:
+        # Keep comma-separated integers like `2,018`, only skip bare 4-digit years `2018`
+        if not curr_code and not unit_norm and "." not in raw_num and "," not in raw_num:
             if cleaned.lstrip("+-").isdigit() and 1950 <= int(abs(base_val)) <= 2099:
                 continue
 
-        # Preserve explicit currency, rate, and tiny decimals ($0.009) even when abs < min_abs_value
         is_tiny_metric = curr_code != "" or unit_norm != "" or ("." in cleaned and abs(base_val) > 0.0)
         if abs(base_val) < min_abs_value and not is_tiny_metric:
             continue
 
+        decimals = len(cleaned.split(".", 1)[1]) if "." in cleaned else 0
         scale = _SCALE_UNITS.get(unit_norm)
         is_rate = unit_norm in _RATE_UNITS
         is_currency = (curr_code != "") or (unit_norm in _SCALE_UNITS)
@@ -296,24 +373,90 @@ def extract_numeric_claims(
                 "is_currency": is_currency,
                 "is_rate": is_rate,
                 "line_per_share": line_ps,
+                "decimals": decimals,
+                "start": pos,
+                "end": match.end(),
                 "variants": _to_float_variants(raw_num, unit),
             }
         )
     return claims
 
 
+def numbers_match_tiered(
+    ans_val: float,
+    ctx_val: float,
+    *,
+    ans_decimals: int = 2,
+    ans_scale: Optional[float] = None,
+    strictness: str = "strict",
+    tier: str = "literal",
+    is_rate: bool = False,
+    is_bps: bool = False,
+    rel_tol_relaxed: float = 0.02,
+) -> bool:
+    """
+    Precision-tiered numeric matcher with strict same-sign enforcement:
+      - strict + literal: half-ULP at reported decimal precision (max 0.15% relative error)
+      - strict + derived: 1.0% relative error (or 0.15 percentage points for rounded rates/margins)
+      - relaxed: backwards-compatible configurable rel_tol
+    """
+    # Strict sign equality (treat +-0.0 as equal)
+    if abs(ans_val) > 1e-12 and abs(ctx_val) > 1e-12 and (ans_val < 0) != (ctx_val < 0):
+        return False
+
+    diff = abs(ans_val - ctx_val)
+    max_abs = max(abs(ans_val), abs(ctx_val))
+    min_abs = min(abs(ans_val), abs(ctx_val))
+
+    if max_abs == 0.0:
+        return True
+
+    if strictness == "relaxed":
+        if abs(ans_val) >= 1.0 and abs(ctx_val) >= 1.0:
+            abs_buf = 0.06
+        elif min_abs >= 0.05:
+            abs_buf = 0.005
+        else:
+            abs_buf = 0.02 * min_abs + 1e-9
+        return diff <= max(abs_buf, rel_tol_relaxed * max_abs)
+
+    # Half-ULP buffer scaled into canonical units
+    scale_mult = float(ans_scale) if ans_scale is not None else 1.0
+    half_ulp = 0.5 * (10.0 ** (-max(0, int(ans_decimals)))) * scale_mult
+    if is_rate and half_ulp < 0.005 and ans_decimals <= 2:
+        half_ulp = max(half_ulp, 0.005)
+
+    if tier == "literal":
+        # Literal values allow exact half-ULP rounding only (capped at 0.15% relative error;
+        # half-ULP alone applies when max_abs is close to printed precision, but cap wide integer
+        # rounding so $3.264T != $3.200T even for integer claims).
+        pct_tol = 0.0015 * max_abs
+        tol = min(max(half_ulp, pct_tol), max(pct_tol, 0.005 * max_abs if ans_decimals <= 1 else pct_tol))
+        if ans_decimals >= 2:
+            tol = max(half_ulp, pct_tol)
+        # Never allow >1% error in literal tier regardless of decimal formatting
+        tol = min(tol, 0.01 * max_abs if ans_decimals <= 1 else max(half_ulp, pct_tol))
+        return diff <= max(tol, 1e-9)
+
+    # tier == "derived"
+    rel_cap = 0.01 * max_abs
+    if is_rate:
+        if is_bps:
+            return diff <= max(0.005, rel_cap)
+        rate_floor = 0.10 if (ans_decimals <= 1 and max_abs > 2.05) else 0.02
+        return diff <= max(rate_floor, half_ulp, rel_cap)
+    return diff <= max(half_ulp, rel_cap, 1e-9)
+
+
 def build_context_numeric_pool(
     retrieved_chunks: List[Dict[str, Any]],
     include_pairwise_derived: bool = True,
 ) -> List[float]:
-    """
-    Collect canonical numeric magnitudes grounded in retrieved chunks along with
-    first-order same-chunk pairwise deltas, sums, ratios, and YoY percentages.
-    """
+    """Legacy compatible helper returning scalar pool from chunks."""
     pool: List[float] = []
     for chunk in retrieved_chunks:
         text = str(chunk.get("text", ""))
-        imp_scale, _ = detect_chunk_scale_and_currency(text)
+        regions = find_scale_regions(text)
         chunk_claims = extract_numeric_claims(text, min_abs_value=0.0, track_line_context=True)
 
         rates_pct: List[float] = []
@@ -321,6 +464,7 @@ def build_context_numeric_pool(
         bare_scalars: List[float] = []
         for c in chunk_claims:
             val = float(c["value"])
+            imp_scale, _ = scale_for_offset(regions, int(c.get("start", 0)))
             if c.get("is_rate"):
                 pct_val = val / 100.0 if c.get("unit") in _BPS_UNITS else val
                 pool.append(pct_val)
@@ -335,7 +479,7 @@ def build_context_numeric_pool(
                 bare_scalars.append(val)
 
         if include_pairwise_derived:
-            for group in (canon_scalars[:25], bare_scalars[:25], rates_pct[:25]):
+            for group in (canon_scalars[:20], bare_scalars[:20], rates_pct[:20]):
                 for i in range(len(group)):
                     for j in range(len(group)):
                         if i == j:
@@ -351,21 +495,9 @@ def build_context_numeric_pool(
 
 
 def _matches_pool(variants: List[float], pool: List[float], rel_tol: float = 0.015) -> bool:
-    """Strict same-sign comparison within tolerance; negative claims NEVER match positive values."""
     for v in variants:
-        av = abs(v)
         for p in pool:
-            ap = abs(p)
-            if av >= 1.0 and ap >= 1.0:
-                abs_buf = 0.06
-            elif min(av, ap) >= 0.05:
-                abs_buf = 0.005
-            elif av == 0.0 and ap == 0.0:
-                return True
-            else:
-                abs_buf = 0.02 * min(av, ap) + 1e-9
-            tol = max(abs_buf, rel_tol * max(av, ap))
-            if abs(v - p) <= tol:
+            if numbers_match_tiered(v, p, strictness="relaxed", rel_tol_relaxed=rel_tol):
                 return True
     return False
 
@@ -376,201 +508,123 @@ def _claims_match(
     rel_tol: float = 0.02,
     ctx_implied_scale: Optional[float] = None,
     ctx_implied_currency: str = "",
+    strictness: str = "strict",
+    query_implied_scale: Optional[float] = None,
+    query_implied_currency: str = "",
 ) -> bool:
     """
     Compare two numeric claims strictly across currency symbol, rate/scalar type,
-    canonical scale ($M <-> $B <-> $T, bps <-> %), and sign without false scale aliasing.
+    canonical scale ($M <-> $B <-> $T, bps <-> %), and sign under tiered tolerance.
     """
     a_val = float(ans_claim["value"])
     c_val = float(ctx_claim["value"])
-    a_scale = ans_claim.get("scale_factor")
+    a_scale = ans_claim.get("scale_factor") or (query_implied_scale if ans_claim.get("is_currency") else None)
     c_scale = ctx_claim.get("scale_factor")
     a_rate = bool(ans_claim.get("is_rate"))
     c_rate = bool(ctx_claim.get("is_rate"))
-    a_curr = str(ans_claim.get("currency") or "")
+    a_curr = str(ans_claim.get("currency") or (query_implied_currency if a_scale else ""))
     c_curr = str(ctx_claim.get("currency") or ("" if ctx_claim.get("line_per_share") else ctx_implied_currency))
+    a_dec = int(ans_claim.get("decimals", 2))
 
-    # Distinct currency symbols (e.g. $100 vs EUR 100) cannot verify each other
     if a_curr and c_curr and a_curr != c_curr:
         return False
-
-    # Percentage/bps rates never match bare counts (e.g. 150% vs 150 engineers)
     if a_rate != c_rate:
         return False
 
-    # Rates compare strictly in canonical percentage space (`150 bps` == `1.50%`, `1.5 bps` != `150 bps`)
     if a_rate and c_rate:
         a_pct = a_val / 100.0 if ans_claim.get("unit") in _BPS_UNITS else a_val
         c_pct = c_val / 100.0 if ctx_claim.get("unit") in _BPS_UNITS else c_val
-        return _matches_pool([a_pct], [c_pct], rel_tol=rel_tol)
+        has_bps = ans_claim.get("unit") in _BPS_UNITS or ctx_claim.get("unit") in _BPS_UNITS
+        tier = "derived" if has_bps else "literal"
+        return numbers_match_tiered(
+            a_pct,
+            c_pct,
+            ans_decimals=a_dec,
+            strictness=strictness,
+            tier=tier,
+            is_rate=True,
+            is_bps=has_bps,
+            rel_tol_relaxed=rel_tol,
+        )
 
     c_eff_scale = c_scale if c_scale is not None else (None if ctx_claim.get("line_per_share") else ctx_implied_scale)
 
-    # Answer specifies an explicit scale suffix ($M / $B / $T / $K / $mn)
+    # Unit-converted answers (e.g., $M <-> $B) with rounded billions permit 1% rounding only across scale boundaries
+    tier = "literal"
+    if a_scale is not None and c_eff_scale is not None and float(a_scale) != float(c_eff_scale) and a_dec <= 2:
+        tier = "derived" if query_implied_scale is not None else "literal"
+
     if a_scale is not None:
         a_usd = a_val * float(a_scale)
         c_usd = c_val * float(c_eff_scale) if c_eff_scale is not None else c_val
-        return _matches_pool([a_usd], [c_usd], rel_tol=rel_tol)
+        return numbers_match_tiered(
+            a_usd,
+            c_usd,
+            ans_decimals=a_dec,
+            ans_scale=float(a_scale),
+            strictness=strictness,
+            tier=tier,
+            rel_tol_relaxed=rel_tol,
+        )
 
-    # Answer is bare while context specifies explicit inline scale ($100 million -> 1e8 USD)
     if c_scale is not None:
-        return _matches_pool([a_val], [c_val * float(c_scale)], rel_tol=rel_tol)
+        return numbers_match_tiered(
+            a_val,
+            c_val * float(c_scale),
+            ans_decimals=a_dec,
+            strictness=strictness,
+            tier="literal",
+            rel_tol_relaxed=rel_tol,
+        )
 
-    # Both answer and context are bare numbers (may use table-level implied scale e.g. 50 in ($ thousands) -> $50,000)
     c_candidates = [c_val]
     if c_eff_scale is not None:
         c_candidates.append(c_val * float(c_eff_scale))
-    return _matches_pool([a_val], c_candidates, rel_tol=rel_tol)
+    return any(
+        numbers_match_tiered(
+            a_val,
+            cand,
+            ans_decimals=a_dec,
+            strictness=strictness,
+            tier="literal",
+            rel_tol_relaxed=rel_tol,
+        )
+        for cand in c_candidates
+    )
 
 
 def verify_numeric_grounding(
     answer: str,
     retrieved_chunks: List[Dict[str, Any]],
     rel_tol: float = 0.02,
+    strictness: str = "strict",
+    query: str = "",
 ) -> Dict[str, Any]:
     """
-    Audit numeric claims in an answer strictly against retrieved chunk numbers,
-    table-header implied scales, currency consistency, and same-domain derived arithmetic.
+    Standalone numeric verifier delegating cleanly to `AuditEngine` when table-cell binding
+    and `DerivationDAG` are needed, or directly when invoked via the legacy helper API.
     """
-    text = answer or ""
-    claims = extract_numeric_claims(text, min_abs_value=0.0)
-    has_abstention = "[INSUFFICIENT_FILING_EVIDENCE]" in text or "[INSUFFICIENT_EVIDENCE]" in text
-    if has_abstention and not claims:
-        return {
-            "audit_status": "ABSTAINED",
-            "is_grounded": True,
-            "total_claims": 0,
-            "grounded_claims": [],
-            "ungrounded_claims": [],
-            "leak_ratio": 0.0,
-        }
+    from finfaithful.auditor import AuditEngine
 
-    if not claims:
-        return {
-            "audit_status": "VERIFIED_NO_NUMERIC_CLAIMS",
-            "is_grounded": True,
-            "total_claims": 0,
-            "grounded_claims": [],
-            "ungrounded_claims": [],
-            "leak_ratio": 0.0,
-        }
-
-    chunk_data: List[Tuple[List[Dict[str, Any]], Optional[float], str, List[float], List[float], List[Tuple[float, str]]]] = []
-    for ch in retrieved_chunks:
-        ch_text = str(ch.get("text", ""))
-        imp_scale, imp_curr = detect_chunk_scale_and_currency(ch_text)
-        ch_claims = extract_numeric_claims(ch_text, min_abs_value=0.0, track_line_context=True)
-
-        rates_pct: List[float] = []
-        scalars_canon: List[float] = []
-        curr_items: List[Tuple[float, str]] = []
-        for cc in ch_claims:
-            v = float(cc["value"])
-            if cc.get("is_rate"):
-                rates_pct.append(v / 100.0 if cc.get("unit") in _BPS_UNITS else v)
-            else:
-                eff_scale = cc.get("scale_factor") or (None if cc.get("line_per_share") else imp_scale)
-                cv = v * float(eff_scale) if eff_scale is not None else v
-                if cc.get("is_currency"):
-                    cc_curr = str(cc.get("currency") or imp_curr or "USD")
-                    curr_items.append((cv, cc_curr))
-                else:
-                    scalars_canon.append(cv)
-
-        derived_rates: List[float] = []
-        derived_scalars: List[float] = []
-        derived_currency: List[Tuple[float, str]] = []
-
-        for grp in (rates_pct[:25],):
-            for i in range(len(grp)):
-                for j in range(len(grp)):
-                    if i == j:
-                        continue
-                    a, b = grp[i], grp[j]
-                    derived_rates.append(a - b)
-                    derived_rates.append(a + b)
-                    if abs(b) > 1e-6:
-                        derived_rates.append(((a - b) / abs(b)) * 100.0)
-
-        same_curr_vals: List[Tuple[float, str]] = curr_items[:25]
-        for i in range(len(same_curr_vals)):
-            for j in range(len(same_curr_vals)):
-                if i == j:
-                    continue
-                a, ca = same_curr_vals[i]
-                b, cb = same_curr_vals[j]
-                if ca != cb:
-                    continue
-                derived_currency.append((a - b, ca))
-                derived_currency.append((a + b, ca))
-                if abs(b) > 1e-6:
-                    derived_rates.append(((a - b) / abs(b)) * 100.0)
-                    derived_rates.append((a / b) * 100.0)
-                    derived_scalars.append(a / b)
-
-        for grp in (scalars_canon[:25],):
-            for i in range(len(grp)):
-                for j in range(len(grp)):
-                    if i == j:
-                        continue
-                    a, b = grp[i], grp[j]
-                    derived_scalars.append(a - b)
-                    derived_scalars.append(a + b)
-                    if abs(b) > 1e-6:
-                        derived_rates.append(((a - b) / abs(b)) * 100.0)
-                        derived_rates.append((a / b) * 100.0)
-                        derived_scalars.append(a / b)
-
-        chunk_data.append((ch_claims, imp_scale, imp_curr, derived_rates, derived_scalars, derived_currency))
-
-    grounded: List[str] = []
-    ungrounded: List[str] = []
-
-    for claim in claims:
-        matched = any(
-            _claims_match(
-                claim,
-                cc,
-                rel_tol=rel_tol,
-                ctx_implied_scale=imp_scale,
-                ctx_implied_currency=imp_curr,
-            )
-            for ch_list, imp_scale, imp_curr, _, _, _ in chunk_data
-            for cc in ch_list
-        )
-        if not matched:
-            if claim.get("is_rate"):
-                a_pct = float(claim["value"]) / 100.0 if claim.get("unit") in _BPS_UNITS else float(claim["value"])
-                matched = any(_matches_pool([a_pct], d_rates, rel_tol=rel_tol) for _, _, _, d_rates, _, _ in chunk_data)
-            elif claim.get("is_currency"):
-                a_canon = float(claim["canonical_value"])
-                a_curr = str(claim.get("currency") or "")
-                matched = any(
-                    _matches_pool([a_canon], [dv], rel_tol=rel_tol)
-                    for _, _, imp_curr, _, _, d_curr in chunk_data
-                    for dv, dc in d_curr
-                    if not a_curr or a_curr == dc
-                )
-            else:
-                a_val = float(claim["canonical_value"])
-                matched = any(_matches_pool([a_val], d_scal, rel_tol=rel_tol) for _, _, _, _, d_scal, _ in chunk_data)
-
-        if matched:
-            grounded.append(claim["raw"])
-        else:
-            ungrounded.append(claim["raw"])
-
-    total = len(claims)
-    leak_ratio = round(len(ungrounded) / total, 4) if total else 0.0
-    is_grounded = len(ungrounded) == 0
+    engine = AuditEngine(rel_tol=rel_tol, require_citations=False, enable_trap_heuristics=False, strictness=strictness)
+    rep = engine.audit(query=query, answer=answer, contexts=retrieved_chunks, is_unanswerable=False)
+    if rep.abstained and rep.total_numeric_claims == 0:
+        status = "ABSTAINED"
+    elif rep.total_numeric_claims == 0:
+        status = "VERIFIED_NO_NUMERIC_CLAIMS"
+    elif rep.is_numeric_grounded:
+        status = "VERIFIED"
+    else:
+        status = "UNGROUNDED_NUMERIC_LEAK"
 
     return {
-        "audit_status": "VERIFIED" if is_grounded else "UNGROUNDED_NUMERIC_LEAK",
-        "is_grounded": is_grounded,
-        "total_claims": total,
-        "grounded_claims": grounded,
-        "ungrounded_claims": ungrounded,
-        "leak_ratio": leak_ratio,
+        "audit_status": status,
+        "is_grounded": rep.is_numeric_grounded,
+        "total_claims": rep.total_numeric_claims,
+        "grounded_claims": rep.grounded_claims,
+        "ungrounded_claims": rep.ungrounded_claims,
+        "leak_ratio": rep.numeric_leak_ratio,
+        "verdict_counts": rep.verdict_counts,
     }
 
 

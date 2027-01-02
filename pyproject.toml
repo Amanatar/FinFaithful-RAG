@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finfaithful"
-version = "2.4.0"
+version = "2.5.0"
 description = "Zero-API deterministic GAAP & numeric verification SDK, CLI, and SARIF v2.1.0 guardrail for financial RAG"
 readme = "README.md"
 license = { text = "MIT" }

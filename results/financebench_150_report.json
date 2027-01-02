@@ -3,61 +3,235 @@
   "evaluation_mode": "unmodified_real_contexts_zero_synthetic_stubs",
   "total_filings": 150,
   "llm_api_calls": 0,
-  "gold_numeric_rows": 115,
-  "gold_non_numeric_rows": 34,
+  "gold_numeric_rows": 112,
+  "gold_non_numeric_rows": 37,
   "gold_zero_rows": 1,
-  "gold_skipped_rows": 35,
-  "gold_numeric_grounded_count": 88,
-  "gold_numeric_literal_grounded_pct": 76.52,
+  "gold_skipped_rows": 38,
+  "gold_numeric_grounded_count": 96,
+  "gold_literal_only_count": 45,
+  "gold_derived_verified_count": 51,
+  "gold_grounding_pct": 85.71,
+  "gold_numeric_literal_grounded_pct": 85.71,
+  "gold_derived_rule_counts": {
+    "DerivationDAG (margin_or_rate)": 15,
+    "DerivationDAG (three_op_ratio)": 4,
+    "DerivationDAG (avg_denominator_ratio)": 6,
+    "DerivationDAG (multi_period_avg_rate)": 5,
+    "DerivationDAG (line_ratio)": 9,
+    "DerivationDAG (yoy_pct)": 3,
+    "DerivationDAG (margin_period_delta)": 4,
+    "DerivationDAG (three_op_delta_pct)": 1,
+    "DerivationDAG (three_op_pct)": 5,
+    "DerivationDAG (working_capital_days)": 3,
+    "DerivationDAG (line_sum)": 2,
+    "DerivationDAG (line_diff)": 2,
+    "Derived prose formula": 4,
+    "DerivationDAG (cagr)": 1
+  },
+  "gold_derived_samples": [
+    {
+      "financebench_id": "financebench_id_00499",
+      "claim": "5.1 %",
+      "rule": "DerivationDAG (margin_or_rate)",
+      "formula_str": "((Purchases of property, plant and equipment (PP&E) 2022=(1,749)) / (Net sales 2022=$34,229)) * 100"
+    },
+    {
+      "financebench_id": "financebench_id_00499",
+      "claim": "20 %",
+      "rule": "DerivationDAG (margin_or_rate)",
+      "formula_str": "((Property, plant and equipment net 2022=9,178) / (Total assets 2022=$46,455)) * 100"
+    },
+    {
+      "financebench_id": "financebench_id_00499",
+      "claim": "12.4 %",
+      "rule": "DerivationDAG (margin_or_rate)",
+      "formula_str": "((Net income including noncontrolling interest 2022=5,791) / (Total assets 2022=$46,455)) * 100"
+    },
+    {
+      "financebench_id": "financebench_id_00807",
+      "claim": "0.96",
+      "rule": "DerivationDAG (three_op_ratio)",
+      "formula_str": "(Total current assets Jun 2023=15,754 - Total inventories Jun 2023=5,280) / (Total current liabilities Jun 2023=10,936)"
+    },
+    {
+      "financebench_id": "financebench_id_02987",
+      "claim": "24.26",
+      "rule": "DerivationDAG (avg_denominator_ratio)",
+      "formula_str": "Total net revenues 2019=6,489 / avg(Property and equipment, net FY2019=253, Property and equipment, net FY2018=282)"
+    },
+    {
+      "financebench_id": "financebench_id_07966",
+      "claim": "1.9 %",
+      "rule": "DerivationDAG (multi_period_avg_rate)",
+      "formula_str": "avg((116)/6,489, (131)/7,500, (155)/7,017)"
+    },
+    {
+      "financebench_id": "financebench_id_04735",
+      "claim": "0.66",
+      "rule": "DerivationDAG (line_ratio)",
+      "formula_str": "(Net cash provided by operating activities 2015=1,469,502) / (Total current liabilities 2015=2,213,556)"
+    },
+    {
+      "financebench_id": "financebench_id_07507",
+      "claim": "65.4 %",
+      "rule": "DerivationDAG (yoy_pct)",
+      "formula_str": "((Operating income FY2016=1,493,602) - (Operating income 2015=903,095)) / |Operating income 2015=903,095|"
+    },
+    {
+      "financebench_id": "financebench_id_03856",
+      "claim": "0.83",
+      "rule": "DerivationDAG (line_ratio)",
+      "formula_str": "(Net cash provided by operating activities FY2017=2,912,853) / (Total current liabilities FY2017=3,527,457)"
+    },
+    {
+      "financebench_id": "financebench_id_00438",
+      "claim": "36.8 %",
+      "rule": "DerivationDAG (margin_or_rate)",
+      "formula_str": "((Operating income FY2021=5,802) / (Total revenue FY2021=15,785)) * 100"
+    },
+    {
+      "financebench_id": "financebench_id_00438",
+      "claim": "34.6 %",
+      "rule": "DerivationDAG (margin_or_rate)",
+      "formula_str": "((Operating income FY2022=6,098) / (Total revenue FY2022=17,606)) * 100"
+    },
+    {
+      "financebench_id": "financebench_id_00438",
+      "claim": "2.2 %",
+      "rule": "DerivationDAG (margin_period_delta)",
+      "formula_str": "(5,802/15,785) - (6,098/17,606)"
+    }
+  ],
+  "v24_to_v25_qualitative_exclusions": [
+    {
+      "financebench_id": "financebench_id_01077",
+      "answer": "Best Buy closed two acquisitions, both these companies were already partially owned by Best Buy, but Best Buy acquired all outstanding share",
+      "reason": "Enumerated list marker `(1)`/`(2)` stripped by `_INLINE_PAREN_ENUM_RE`"
+    },
+    {
+      "financebench_id": "financebench_id_00601",
+      "answer": "Lower marketing expenses and leverage of incentive compensation due to higher sales. The answer here assumes FY2023 refers to the 12 months ",
+      "reason": "Duration phrase `12 months ended` stripped by `_DURATION_PHRASE_RE`"
+    },
+    {
+      "financebench_id": "financebench_id_00606",
+      "answer": "Wages expense as a percent of net sales increased in FY2023. The answer here assumes FY2023 refers to the 12 months ended on January 28, 202",
+      "reason": "Duration phrase `12 months ended` stripped by `_DURATION_PHRASE_RE`"
+    }
+  ],
+  "subtle_fab_total": 322,
+  "subtle_fab_caught": 306,
+  "subtle_fab_catch_pct": 95.03,
+  "subtle_fab_false_accept_pct": 4.97,
+  "subtle_fab_by_offset": {
+    "+7%": {
+      "total": 107,
+      "caught": 100
+    },
+    "-12%": {
+      "total": 107,
+      "caught": 104
+    },
+    "+23%": {
+      "total": 108,
+      "caught": 102
+    }
+  },
+  "subtle_fab_false_accept_rules": {
+    "+23%:GROUNDED:Scale normalized": 2,
+    "+7%:GROUNDED:Bound table cell [Safety and Industrial | 2022] = 1.0 %": 1,
+    "-12%:DERIVED_VERIFIED:DerivationDAG (margin_or_rate)": 1,
+    "-12%:GROUNDED:Bound table cell [Effective tax rate | 2021] = 21.6 %|GROUNDED:Bound table cell [Effective tax rate | 2021] = 21.6 %": 1,
+    "+23%:GROUNDED:Scale normalized cell [Net increase (decrease) in cash, cash equivalents and restricted funds | 2020]": 1,
+    "+7%:DERIVED_VERIFIED:DerivationDAG (working_capital_days)": 1,
+    "+7%:GROUNDED:Bound table cell [Currency | 2021] = 1.4": 1,
+    "+23%:GROUNDED:Scale normalized|GROUNDED:Direct literal match": 1,
+    "+7%:GROUNDED:Scale normalized|GROUNDED:Scale normalized": 1,
+    "+7%:DERIVED_VERIFIED:Derived prose formula|DERIVED_VERIFIED:Derived prose formula": 1,
+    "-12%:GROUNDED:Direct literal match|DERIVED_VERIFIED:Derived prose formula": 1,
+    "+23%:DERIVED_VERIFIED:DerivationDAG (margin_or_rate)": 1,
+    "+7%:GROUNDED:Scale normalized cell [Current portion of long-term debt | 2022]": 1,
+    "+7%:GROUNDED:Scale normalized cell [Property and equipment, net | 2022]": 1,
+    "+23%:GROUNDED:Direct literal match": 1
+  },
   "gaap_eligible_filings": 108,
   "gaap_skipped_filings": 42,
   "gaap_neg_passed_count": 108,
-  "gaap_signflip_caught_count": 95,
+  "gaap_signflip_caught_count": 108,
   "gaap_negative_equivalence_pct": 100.0,
-  "gaap_sign_flip_catch_pct": 87.96,
-  "scale_eligible_filings": 100,
-  "scale_skipped_filings": 50,
-  "scale_equiv_passed_count": 100,
-  "scale_mismatch_caught_count": 100,
+  "gaap_sign_flip_catch_pct": 100.0,
+  "scale_eligible_filings": 109,
+  "scale_skipped_filings": 41,
+  "scale_equiv_passed_count": 109,
+  "scale_mismatch_caught_count": 109,
   "scale_equivalence_pass_pct": 100.0,
   "scale_mismatch_catch_pct": 100.0,
   "bps_eligible_filings": 41,
   "bps_skipped_filings": 109,
   "bps_equiv_passed_count": 41,
-  "bps_error_caught_count": 40,
+  "bps_error_caught_count": 41,
   "bps_equivalence_pass_pct": 100.0,
-  "bps_conversion_error_catch_pct": 97.56,
-  "median_cpu_latency_ms": 87.675,
-  "p95_cpu_latency_ms": 924.162,
-  "total_wall_time_s": 29.172,
+  "bps_conversion_error_catch_pct": 100.0,
+  "period_swap_eligible_filings": 100,
+  "period_swap_ctrl_passed_count": 100,
+  "period_swap_caught_count": 95,
+  "period_swap_catch_pct": 95.0,
+  "metric_swap_eligible_filings": 100,
+  "metric_swap_ctrl_passed_count": 100,
+  "metric_swap_caught_count": 97,
+  "metric_swap_catch_pct": 97.0,
+  "paraphrased_period_swap_eligible_filings": 86,
+  "paraphrased_period_swap_caught_count": 77,
+  "paraphrased_period_swap_catch_pct": 89.53,
+  "paraphrased_metric_swap_eligible_filings": 80,
+  "paraphrased_metric_swap_caught_count": 67,
+  "paraphrased_metric_swap_catch_pct": 83.75,
+  "single_audit_median_ms": 9.459,
+  "single_audit_p95_ms": 84.741,
+  "median_cpu_latency_ms": 9.459,
+  "p95_cpu_latency_ms": 84.741,
+  "latency_methodology": "Single-pass TableAwareChunker + AuditEngine.audit(gold) CPU time per unmodified FinanceBench filing (N=150)",
+  "total_wall_time_s": 24.44,
   "mean_chunks_per_filing": 3.02,
   "by_question_type": {
     "metrics-generated": {
       "count": 50,
       "gaap_eligible": 48,
-      "gaap_signflip_caught": 42,
-      "scale_eligible": 34,
-      "scale_mismatch_caught": 34,
+      "gaap_signflip_caught": 48,
+      "scale_eligible": 39,
+      "scale_mismatch_caught": 39,
       "bps_eligible": 0,
-      "bps_error_caught": 0
+      "bps_error_caught": 0,
+      "period_swap_eligible": 50,
+      "period_swap_caught": 48,
+      "metric_swap_eligible": 50,
+      "metric_swap_caught": 50
     },
     "domain-relevant": {
       "count": 50,
       "gaap_eligible": 35,
-      "gaap_signflip_caught": 34,
-      "scale_eligible": 33,
-      "scale_mismatch_caught": 33,
+      "gaap_signflip_caught": 35,
+      "scale_eligible": 36,
+      "scale_mismatch_caught": 36,
       "bps_eligible": 11,
-      "bps_error_caught": 11
+      "bps_error_caught": 11,
+      "period_swap_eligible": 29,
+      "period_swap_caught": 27,
+      "metric_swap_eligible": 30,
+      "metric_swap_caught": 28
     },
     "novel-generated": {
       "count": 50,
       "gaap_eligible": 25,
-      "gaap_signflip_caught": 19,
-      "scale_eligible": 33,
-      "scale_mismatch_caught": 33,
+      "gaap_signflip_caught": 25,
+      "scale_eligible": 34,
+      "scale_mismatch_caught": 34,
       "bps_eligible": 30,
-      "bps_error_caught": 29
+      "bps_error_caught": 30,
+      "period_swap_eligible": 21,
+      "period_swap_caught": 20,
+      "metric_swap_eligible": 20,
+      "metric_swap_caught": 19
     }
   }
 }

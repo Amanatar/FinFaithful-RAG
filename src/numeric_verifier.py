@@ -19,6 +19,10 @@ from finfaithful.numeric import (  # noqa: F401
     compute_verified_ratio,
     compute_verified_yoy,
     detect_chunk_scale_and_currency,
+    detect_query_unit_and_currency,
     extract_numeric_claims,
+    find_scale_regions,
+    numbers_match_tiered,
+    scale_for_offset,
     verify_numeric_grounding,
 )

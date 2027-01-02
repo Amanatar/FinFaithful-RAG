@@ -179,15 +179,33 @@ def test_financebench_150_zero_api_eval(tmp_path: pathlib.Path) -> None:
     assert summary["llm_api_calls"] == 0
     assert summary["evaluation_mode"] == "unmodified_real_contexts_zero_synthetic_stubs"
     assert summary["gold_zero_rows"] == 1
+    assert summary["gold_grounding_pct"] >= 85.0
+    assert summary["subtle_fab_total"] >= 300
+    assert summary["subtle_fab_catch_pct"] >= 92.0
+    assert summary["subtle_fab_false_accept_pct"] < 8.0
+    excl_ids = {item["financebench_id"] for item in summary["v24_to_v25_qualitative_exclusions"]}
+    assert {"financebench_id_01077", "financebench_id_00601", "financebench_id_00606"}.issubset(excl_ids)
     assert summary["gaap_eligible_filings"] >= 100
     assert summary["gaap_negative_equivalence_pct"] == 100.0
-    assert summary["gaap_sign_flip_catch_pct"] >= 85.0
+    assert summary["gaap_sign_flip_catch_pct"] >= 94.0
     assert summary["scale_eligible_filings"] >= 95
     assert summary["scale_equivalence_pass_pct"] == 100.0
     assert summary["scale_mismatch_catch_pct"] == 100.0
     assert summary["bps_eligible_filings"] >= 40
     assert summary["bps_equivalence_pass_pct"] == 100.0
-    assert summary["bps_conversion_error_catch_pct"] >= 95.0
+    assert summary["bps_conversion_error_catch_pct"] >= 97.0
+    assert summary["period_swap_eligible_filings"] >= 90
+    assert summary["period_swap_catch_pct"] >= 90.0
+    assert summary["metric_swap_eligible_filings"] >= 90
+    assert summary["metric_swap_catch_pct"] >= 90.0
+    assert summary["paraphrased_period_swap_eligible_filings"] >= 50
+    assert summary["paraphrased_period_swap_catch_pct"] >= 80.0
+    assert summary["paraphrased_metric_swap_eligible_filings"] >= 50
+    assert summary["paraphrased_metric_swap_catch_pct"] >= 80.0
+    assert summary["single_audit_median_ms"] < 40.0
+    assert summary["single_audit_p95_ms"] < 150.0
+    assert summary["median_cpu_latency_ms"] < 40.0
+    assert summary["p95_cpu_latency_ms"] < 150.0
 
 
 def test_part2_adversarial_regressions_and_sarif_provenance(tmp_path: pathlib.Path) -> None:

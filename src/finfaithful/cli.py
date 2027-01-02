@@ -55,6 +55,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         rel_tol=args.rel_tol,
         require_citations=args.require_citations,
         enable_trap_heuristics=not args.disable_trap_heuristics,
+        strictness=getattr(args, "strictness", "strict"),
     )
     report = engine.audit(
         query=args.query,
@@ -68,16 +69,18 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         print(json.dumps(report.to_dict(), indent=2))
     else:
         status = "PASS" if report.passed else "FAIL"
-        print(f"[{status}] grade={report.grade} latency={report.latency_ms:.3f}ms")
+        print(f"[{status}] grade={report.grade} strictness={report.strictness} latency={report.latency_ms:.3f}ms")
         print(
             f"  claims={report.total_numeric_claims} grounded={len(report.grounded_claims)} "
-            f"ungrounded={len(report.ungrounded_claims)} leak_ratio={report.numeric_leak_ratio:.2%}"
+            f"ungrounded={len(report.ungrounded_claims)} leak_ratio={report.numeric_leak_ratio:.2%} "
+            f"verdicts={report.verdict_counts}"
         )
         if report.valid_citations or report.phantom_citations:
             print(f"  valid_citations={report.valid_citations} phantom_citations={report.phantom_citations}")
         for trace in report.claim_traces[:8]:
-            t_tag = "OK" if trace.grounded else "LEAK"
-            print(f"  claim[{t_tag}]: {trace.claim} ({trace.match_type}) -> {trace.derivation}")
+            cell_info = f" [{trace.row_label} | {trace.col_header}]" if trace.row_label else ""
+            formula_info = f" formula={trace.formula_str}" if trace.formula_str else ""
+            print(f"  claim[{trace.verdict}]: {trace.claim} ({trace.match_type}){cell_info}{formula_info} -> {trace.derivation}")
         for reason in report.reasons:
             print(f"  reason: {reason}")
     return 0 if (report.passed or not args.strict) else 1
@@ -92,6 +95,7 @@ def _cmd_audit_jsonl(args: argparse.Namespace) -> int:
         rel_tol=args.rel_tol,
         require_citations=args.require_citations,
         enable_trap_heuristics=not args.disable_trap_heuristics,
+        strictness=getattr(args, "strictness", "strict"),
     )
     summary = engine.audit_jsonl(path)
     if getattr(args, "html_out", None):
@@ -245,7 +249,8 @@ def _add_single_audit_args(parser: argparse.ArgumentParser, query_required: bool
     parser.add_argument("--query", required=query_required, default="", help="User question (optional for verify).")
     parser.add_argument("--answer", required=True, help="Generated LLM response to audit.")
     parser.add_argument("--context", action="append", required=True, help="Context string (repeatable).")
-    parser.add_argument("--rel-tol", type=float, default=0.02, help="Numeric relative tolerance (default: 0.02).")
+    parser.add_argument("--rel-tol", type=float, default=0.02, help="Fallback numeric tolerance when strictness=relaxed (default: 0.02).")
+    parser.add_argument("--strictness", default="strict", choices=["strict", "relaxed"], help="Tiered tolerance mode: strict (0.15%% literal / 1%% derived) or relaxed.")
     parser.add_argument("--require-citations", action="store_true", help="Fail if answer omits inline citations.")
     parser.add_argument("--unanswerable", action="store_true", help="Treat query as known adversarial trap.")
     parser.add_argument("--disable-trap-heuristics", action="store_true", help="Disable regex trap heuristics.")
@@ -272,7 +277,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_jsonl = sub.add_parser("audit-jsonl", help="Batch-audit a JSONL eval log (CI/CD guardrail gate).")
     p_jsonl.add_argument("path", help="Path to JSONL log with query/answer/contexts keys.")
-    p_jsonl.add_argument("--rel-tol", type=float, default=0.02, help="Numeric relative tolerance.")
+    p_jsonl.add_argument("--rel-tol", type=float, default=0.02, help="Fallback numeric tolerance when strictness=relaxed.")
+    p_jsonl.add_argument("--strictness", default="strict", choices=["strict", "relaxed"], help="Tiered tolerance mode.")
     p_jsonl.add_argument("--require-citations", action="store_true", help="Require verifiable inline citations.")
     p_jsonl.add_argument("--disable-trap-heuristics", action="store_true", help="Disable regex trap heuristics.")
     p_jsonl.add_argument("--strict", action="store_true", help="Exit 1 when any record fails audit.")
@@ -289,7 +295,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sarif = sub.add_parser("sarif", help="Audit a JSONL eval log directly into GitHub Code Scanning SARIF v2.1.0.")
     p_sarif.add_argument("path", help="Path to JSONL log with query/answer/contexts keys.")
-    p_sarif.add_argument("--rel-tol", type=float, default=0.02, help="Numeric relative tolerance.")
+    p_sarif.add_argument("--rel-tol", type=float, default=0.02, help="Fallback numeric tolerance when strictness=relaxed.")
+    p_sarif.add_argument("--strictness", default="strict", choices=["strict", "relaxed"], help="Tiered tolerance mode.")
     p_sarif.add_argument("--require-citations", action="store_true", help="Require verifiable inline citations.")
     p_sarif.add_argument("--disable-trap-heuristics", action="store_true", help="Disable regex trap heuristics.")
     p_sarif.add_argument("--strict", action="store_true", help="Exit 1 when any record fails audit.")

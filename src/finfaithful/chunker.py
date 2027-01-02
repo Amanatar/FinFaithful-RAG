@@ -141,6 +141,13 @@ class TableAwareChunker:
         """Sentence- & table-preserving contextual trimmer avoiding header-only wipes."""
         return query_aware_trim_chunk(chunk_text=chunk_text, query=query, max_chars=max_chars)
 
+    @staticmethod
+    def extract_table_cells(chunks: List["DocumentChunk"]) -> List[Any]:
+        """Parse typed `TableCell` objects from a list of `DocumentChunk` records."""
+        from finfaithful.table_index import extract_table_cells_from_chunks
+
+        return extract_table_cells_from_chunks([c.to_dict() for c in chunks])
+
     def chunk_document(
         self,
         content: str,

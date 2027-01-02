@@ -23,7 +23,7 @@ Generic RAG evaluators miss financial failure modes: accounting parentheses like
 ### 1. Install the Lightweight SDK & CLI
 
 ```bash
-# Lightweight zero-API SDK & CLI (v2.4.0 — 53.3 KB wheel; zero torch, faiss, pandas, or LLM imports for AuditEngine)
+# Lightweight zero-API SDK & CLI (v2.5.0 — zero torch, faiss, pandas, or LLM imports for AuditEngine)
 pip install finfaithful
 
 # Optional extras for OpenAI/Groq generation or full SEC EDGAR FAISS benchmark runners
@@ -36,16 +36,24 @@ cd FinFaithful-RAG
 python -m pip install -e .
 ```
 
-### 2. Catch Hallucinated Numbers & Phantom Citations in `< 1 ms`
+### 2. Catch Hallucinated Numbers, Period/Metric Swaps & Phantom Citations
+
+`AuditEngine` defaults to `strictness="strict"` (half-ULP rounding bounds on literals, `<= 1.0%` on derived ratios, exact GAAP/unit matching) and annotates every claim with a 4-state verdict (`GROUNDED`, `DERIVED_VERIFIED`, `REFUTED`, or `UNVERIFIED`) plus cell/formula provenance:
 
 ```python
 from finfaithful import AuditEngine, compute_verified_yoy
 
-auditor = AuditEngine(rel_tol=0.02, require_citations=True)
+auditor = AuditEngine(strictness="strict", require_citations=True)
 contexts = [
     {
         "chunk_id": "1",
-        "text": "Operating revenue was $48.20B in FY24 vs $42.10B in FY23. Restructuring: $(1,250)M.",
+        "text": (
+            "Consolidated Income ($ in millions)\n"
+            "| Metric | FY2024 | FY2023 |\n"
+            "| :--- | ---: | ---: |\n"
+            "| Operating Revenue | $48,200 | $42,100 |\n"
+            "| Restructuring Charges | $(1,250) | $(900) |\n"
+        ),
     }
 ]
 
@@ -55,7 +63,18 @@ ok = auditor.audit(
     answer=f"Revenue reached $48.20B (+{yoy}% YoY) with -$1,250M restructuring [Chunk 1].",
     contexts=contexts,
 )
-assert ok.passed and ok.grade == "GROUNDED"
+assert ok.passed and ok.verdict_counts["DERIVED_VERIFIED"] == 1
+# trace.row_label, trace.col_header, trace.table_id, trace.formula_str carry structured lineage
+
+swap = auditor.audit(
+    query="What was Operating Revenue in FY2024?",
+    answer="In FY2024, Operating Revenue was $42,100M [Chunk 1].",
+    contexts=contexts,
+)
+assert not swap.passed
+assert swap.claim_traces[0].verdict == "REFUTED"
+assert swap.claim_traces[0].conflict_reason == "period_swap"
+assert swap.claim_traces[0].expected_value == "$48,200"
 
 bad = auditor.audit(
     query="What was FY24 revenue?",
@@ -64,6 +83,8 @@ bad = auditor.audit(
 )
 assert not bad.passed  # grade == "UNGROUNDED_NUMERIC_LEAK", phantom_citations == ["[Chunk 99]"]
 ```
+
+Pass `strictness="relaxed"` (or `--strictness relaxed` on the CLI) when wider `--rel-tol` matching is desired.
 
 ### 3. Self-Healing Hybrid RRF Q&A + Table Preservation
 
@@ -93,12 +114,12 @@ finfaithful stress-test
 # Quick verification (single output, optional --query)
 finfaithful verify --answer "Cash was $50M." --context "Ending cash totaled $50 million." --strict
 
-# Audit a single output with claim-by-claim provenance trace & citation check
-finfaithful audit --query "Net margin?" --answer "Margin expanded 150 bps [Chunk 1]." --context "Net interest margin improved 1.50%." --require-citations --strict
+# Audit a single output with 4-state verdict trace, cell provenance & precision strictness
+finfaithful audit --query "Net margin?" --answer "Margin expanded 150 bps [Chunk 1]." --context "Net interest margin improved 1.50%." --strictness strict --require-citations --strict
 
-# Audit a JSONL eval log directly -> GitHub Code Scanning SARIF v2.1.0 (tracks 1-based physical line numbers)
-finfaithful sarif eval_outputs.jsonl --require-citations --strict --out finfaithful-results.sarif
-finfaithful audit-jsonl eval_outputs.jsonl --require-citations --format markdown --html-out trace.html --strict
+# Audit a JSONL eval log directly -> GitHub Code Scanning SARIF v2.1.0 (tracks 1-based physical line numbers + claim_provenance)
+finfaithful sarif eval_outputs.jsonl --strictness strict --require-citations --strict --out finfaithful-results.sarif
+finfaithful audit-jsonl eval_outputs.jsonl --strictness strict --require-citations --format markdown --html-out trace.html --strict
 
 # Chunk HTML, Markdown, or CSV schedules while replicating headers across every table fragment
 finfaithful chunk path/to/income_statement.md --max-rows 8 --json
@@ -182,19 +203,22 @@ Retrieval HitRate@5 Progression (Categories A–C, 90 Questions):
 
 ### Zero-API FinanceBench 150 Unmodified Real-Context Audit (`benchmarks/run_financebench.py`)
 
-Evaluated across all **150 `OPEN_SOURCE` [PatronusAI/financebench](https://huggingface.co/datasets/PatronusAI/financebench)** filings (`50 metrics-generated`, `50 domain-relevant`, `50 novel-generated`) with **`0` LLM API calls**, **zero synthetic 1-sentence stubs**, and **zero fallback constants**, run directly against unmodified SEC evidence pages (`python benchmarks/run_financebench.py`, saved to [`results/financebench_150_report.json`](results/financebench_150_report.json)):
+Evaluated across all **150 `OPEN_SOURCE` [PatronusAI/financebench](https://huggingface.co/datasets/PatronusAI/financebench)** filings (`50 metrics-generated`, `50 domain-relevant`, `50 novel-generated`) under default `strictness="strict"` with **`0` LLM API calls**, **zero synthetic 1-sentence stubs**, and **zero fallback constants**, run directly against unmodified SEC evidence pages (`python benchmarks/run_financebench.py`, saved to [`results/financebench_150_report.json`](results/financebench_150_report.json)):
 
 | Adversarial / Conversion Benchmark (Real SEC Evidence Pages) | Verified Result | Eligible / Skipped | Notes |
 | :--- | :---: | :---: | :--- |
-| **LLM API Calls Used** | **0** | `150` filings (`0` remote calls) | Pure deterministic CPU execution (`29.17 s` total wall time) |
+| **LLM API Calls Used** | **0** | `150` filings (`0` remote calls) | Pure deterministic CPU execution (`24.44 s` total wall time) |
+| **Gold Answer Grounding (`GROUNDED` + `DERIVED_VERIFIED`)** | **85.71%** | `96/112` (`38` skipped) | `45` literal + `51` `DerivationDAG`/derived; `37` non-numeric (`financebench_id_01077`, `00601`, `00606` excluded as qualitative) + `1` `gold = $0` |
+| **Subtle Fabrication (`+7% / -12% / +23%`) Catch** | **95.03%** | `306/322` (`4.97%` false-accept) | Magnitude perturbations on gold answers (`+7%`: `100/107`, `-12%`: `104/107`, `+23%`: `102/108`) |
 | **GAAP Negative Recognition (`$(x) -> -$x`)** | **100.00%** | `108/108` (`42` skipped) | Tested strictly on filings containing natural accounting negatives |
-| **GAAP Sign-Flip Trap Catch (`+$x` on `$(x)`)** | **87.96%** | `95/108` (`42` skipped) | `13` full-page collisions where genuine `+x` (or ±2% sibling row) exists elsewhere on the SEC page |
-| **Scale Equivalence (`$M <-> $B <-> $T`)** | **100.00%** | `100/100` (`50` skipped) | Cross-unit normalization verified in canonical USD |
-| **Scale-Mismatch Trap Catch (`1000x`, `$M` vs `$B`/`$T`)** | **100.00%** | `100/100` (`50` skipped) | Same-mantissa magnitude errors rejected against full evidence pages |
+| **GAAP Sign-Flip Trap Catch (`+$x` on `$(x)`)** | **100.00%** | `108/108` (`42` skipped) | Reverse-sign claims rejected against bound table cells & context sign checks |
+| **Scale Equivalence (`$M <-> $B <-> $T`)** | **100.00%** | `109/109` (`41` skipped) | Cross-unit normalization verified in canonical USD |
+| **Scale-Mismatch Trap Catch (`1000x`, `$M` vs `$B`/`$T`)** | **100.00%** | `109/109` (`41` skipped) | Same-mantissa magnitude errors rejected against full evidence pages |
 | **Basis-Point Equivalence (`bps <-> %`)** | **100.00%** | `41/41` (`109` skipped) | Bidirectionally verifies real `%` table rows against `bps` |
-| **Basis-Point Slip Catch (`10x` conversion error)** | **97.56%** | `40/41` (`109` skipped) | `1` full-page collision against derived segment percentage delta |
-| **Reference Answer Literal Numeric Match** | **76.52%** | `88/115` (`35` skipped) | `34` qualitative Yes/No + `1` `gold = $0` row skipped transparently; remaining misses reflect multi-page arithmetic |
-| **CPU Latency per Filing (`TableAwareChunker` + full-page audits)** | **87.675 ms** median | `924.162 ms` P95 | End-to-end across `3.02` mean chunks/filing (single `AuditEngine.audit()` call runs in `<1 ms`) |
+| **Basis-Point Slip Catch (`10x` conversion error)** | **100.00%** | `41/41` (`109` skipped) | `10x` basis-point conversion errors rejected |
+| **Period-Swap Attack Catch (`FY t-1` claimed as `FY t`)** | **95.00%** | `95/100` (Paraphrased: **89.53%**, `77/86`) | Detects wrong-period table values under verbatim & GAAP/period synonym paraphrases |
+| **Metric-Swap Attack Catch (`Row B` claimed as `Row A`)** | **97.00%** | `97/100` (Paraphrased: **83.75%**, `67/80`) | Detects cross-row metric swaps under verbatim & GAAP line-item synonym paraphrases |
+| **Single-Filing CPU Latency (`TableAwareChunker` + `AuditEngine.audit(gold)`)** | **9.46 ms** P50 | **84.74 ms** P95 | Single-pass per filing (`N = 150`, `3.02` mean chunks/filing) |
 
 ---
 
@@ -202,13 +226,15 @@ Evaluated across all **150 `OPEN_SOURCE` [PatronusAI/financebench](https://huggi
 
 ```text
   src/finfaithful/                (Installable Zero-API SDK + CLI — isolated from repo test/artifact bloat)
-   ├── numeric.py     ──► Canonical USD/EUR/GBP verifier, GAAP negatives, (in millions/thousands) & YoY math
+   ├── numeric.py     ──► Canonical USD/EUR/GBP verifier, precision-tiered matching, GAAP negatives & YoY math
+   ├── table_index.py ──► Structured TableCell parser (Markdown, HTML, SEC ASCII) & Period/Metric-Swap cell binder
+   ├── derivation.py  ──► Semantically gated DerivationDAG (horizontal, vertical, WC days & 3-op formulas)
    ├── sec_parser.py  ──► HTML/Markdown table parser, header replicator & query-aware trimmer
-   ├── auditor.py     ──► AuditEngine + ClaimAudit lineage: strict pipe citations, cross-chunk deltas (<1 ms)
+   ├── auditor.py     ──► AuditEngine, ClaimAudit (4-state verdicts + provenance), strict pipe citations
    ├── chunker.py     ──► TableAwareChunker: Markdown/HTML/CSV (2+ cols) header-replicated table splitting
    ├── rag.py         ──► HybridRAGEngine: financial alias RRF retrieval + self-healing table-preserving repair
-   ├── reporters.py   ──► SARIF v2.1.0, GitHub PR Markdown & standalone HTML lineage trace reports
-   ├── stress.py      ──► Deterministic 12-case adversarial GAAP, scale, bps & repair benchmark suite
+   ├── reporters.py   ──► SARIF v2.1.0 (with claim_provenance), GitHub PR Markdown & standalone HTML traces
+   ├── stress.py      ──► Deterministic adversarial GAAP, scale, bps & repair benchmark suite
    ├── data/          ──► Bundled `summary_metrics.json` served via `importlib.resources`
    └── cli.py         ──► `finfaithful` CLI (`verify`, `sarif`, `audit`, `audit-jsonl`, `chunk`, `ask`, `benchmark`, `stress-test`)
 

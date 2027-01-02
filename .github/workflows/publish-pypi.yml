@@ -45,7 +45,7 @@ jobs:
           print(f"Verified version parity: {toml_ver}")
           PY
           ruff check .
-          python -m pytest tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v3_intelligence_and_repair.py -v
+          python -m pytest tests/test_adversarial_parsing_invariants.py tests/test_sdk_and_cli.py tests/test_v25_cell_grounding.py tests/test_v3_intelligence_and_repair.py -v
           finfaithful stress-test
 
       - name: Build Distribution Artifacts and Check Twine Metadata
@@ -91,7 +91,7 @@ jobs:
               contexts=["Cash stood at $11,400 million."],
           )
           assert rep.passed and rep.grade == "GROUNDED"
-          assert finfaithful.__version__ == "2.4.0"
+          assert finfaithful.__version__ == "2.5.0"
           forbidden = {"numpy", "pandas", "rank_bm25", "sklearn", "openai", "torch"}
           loaded = forbidden & set(sys.modules)
           assert not loaded, f"AuditEngine pulled heavy modules: {loaded}"
